@@ -1,4 +1,5 @@
 import { Component, ReactNode } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 
 interface Props {
   children: ReactNode;
@@ -17,6 +18,29 @@ const isChunkLoadError = (error: Error): boolean => {
   );
 };
 
+let sessionReports = 0;
+
+// Shared by the boundary and global listeners; failures never propagate to the UI.
+export function reportClientError(value: unknown): void {
+  try {
+    const error = value instanceof Error ? value : new Error(typeof value === 'string' ? value : 'Unknown client error');
+    if (isChunkLoadError(error)) return;
+    const saved = Number(sessionStorage.getItem('client-error-reports') || '0');
+    sessionReports = Math.max(sessionReports, Number.isFinite(saved) ? saved : 3);
+    if (sessionReports >= 3) return;
+    sessionReports += 1;
+    sessionStorage.setItem('client-error-reports', String(sessionReports));
+    void supabase.functions.invoke('log-client-error', {
+      body: {
+        message: (error.message || 'Unknown client error').slice(0, 500),
+        stack: error.stack?.slice(0, 2000),
+        path: window.location.pathname.slice(0, 200),
+        user_agent: navigator.userAgent.slice(0, 200),
+      },
+    }).catch(() => { /* Reporting must never trigger another error. */ });
+  } catch { /* Storage access and error inspection can fail; skip reporting. */ }
+}
+
 export default class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
@@ -28,6 +52,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
+    reportClientError(error);
     console.error('ErrorBoundary caught:', error, info);
     // After a deploy, open tabs can fail to load old lazy chunks.
     // Reload once, guarded by a sessionStorage flag to avoid loops.

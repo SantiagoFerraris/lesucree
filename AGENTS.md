@@ -5,3 +5,4 @@
 - Assign immutable product slugs in a database trigger with a name-derived prefix and UUID suffix; this keeps public links stable and collision-free without modifying admin forms.
 - Keep route product details in the dedicated page while retaining the original modal for quick view; this respects the limited editing scope and preserves existing callers.
 - Generate the dynamic sitemap in a public read-only Edge Function and mirror the static fallback entries; this keeps product visibility server-filtered without changing storefront rendering.
+- Share browser error reporting through ErrorBoundary and enforce IP quotas with a service-role-only locking RPC; this keeps global listeners lightweight and concurrent reports bounded.

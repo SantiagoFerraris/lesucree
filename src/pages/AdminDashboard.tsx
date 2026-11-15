@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DollarSign, ShoppingBag, Clock, MessageSquare, AlertTriangle, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { useAdminAuth } from '@/contexts/AdminAuthContext';
 import { formatPrice } from '@/lib/formatPrice';
 import { generateUrgentAlerts, generateDailySummary, generateInsights, generateSeasonAlerts, generateRetentionInsights } from '@/lib/insightEngine';
 import type { SmartInsight, RetentionInsight } from '@/lib/insightEngine';
@@ -57,6 +58,25 @@ function KpiCard({ icon: Icon, label, value, loading, badge, onClick, borderLeft
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { isAuthenticated } = useAdminAuth();
+  const { data: clientErrors = [], isLoading: errorsLoading, isError: errorsFailed } = useQuery({
+    queryKey: ['admin-client-errors'],
+    enabled: isAuthenticated,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('client_errors')
+        .select('id, message, path, created_at')
+        .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString())
+        .order('created_at', { ascending: false }).limit(20);
+      if (error) throw error;
+      const groups = new Map<string, { message: string; path: string; created_at: string; count: number }>();
+      for (const row of data ?? []) {
+        const group = groups.get(row.message);
+        if (group) group.count += 1;
+        else groups.set(row.message, { ...row, count: 1 });
+      }
+      return Array.from(groups.values());
+    },
+  });
   const today = new Date();
   // Use Argentina timezone (UTC-3, no DST) to derive "today" so date comparisons don't shift after 21:00 AR
   const todayStr = getTodayArgentina();
@@ -533,6 +553,25 @@ export default function AdminDashboard() {
       </div>
 
       <ActionHistoryModal open={showHistory} onClose={() => setShowHistory(false)} />
+      {isAuthenticated && (
+        <section className="mt-6 rounded-lg border border-border bg-card p-4 text-card-foreground">
+          <h3 className="text-sm font-semibold mb-3">Errores recientes — últimos 7 días</h3>
+          {errorsLoading ? <p className="text-sm text-muted-foreground">Cargando…</p>
+            : errorsFailed ? <p className="text-sm text-muted-foreground">No pude cargar los errores.</p>
+            : clientErrors.length === 0 ? <p className="text-sm text-muted-foreground">Sin errores registrados.</p>
+            : <ul className="divide-y divide-border max-h-64 overflow-y-auto">
+              {clientErrors.map(error => (
+                <li key={error.message} className="py-2 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-words flex-1">{error.message}</p>
+                    <span className="shrink-0 font-semibold">×{error.count}</span>
+                  </div>
+                  <p className="text-muted-foreground break-all mt-1">{error.path} · {new Date(error.created_at).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}</p>
+                </li>
+              ))}
+            </ul>}
+        </section>
+      )}
     </div>
   );
 }
