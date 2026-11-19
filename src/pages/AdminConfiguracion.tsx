@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Save, Upload, Image as ImageIcon, Trash2, Plus, Pencil, ArrowUp, ArrowDown, X } from 'lucide-react';
+import { Save, Upload, Download, Loader2, Image as ImageIcon, Trash2, Plus, Pencil, ArrowUp, ArrowDown, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { getTodayArgentina, toArgentinaDate } from '@/lib/argentinaTimezone';
+import { backupExport, downloadBackup } from '@/lib/backupExport';
+import { useAdminAuth } from '@/contexts/AdminAuthContext';
+import { Button } from '@/components/ui/button';
 import pistachoImg from '@/assets/torta_2_pistacho_chocolate_blanco.jpg';
 import pavlovaImg from '@/assets/torta_3_pavlova.jpg';
 import petitFoursImg from '@/assets/torta_4_petit_fours.jpg';
@@ -73,6 +76,40 @@ type AdminUser = { user_id: string; email: string; created_at: string };
 
 export default function AdminConfiguracion() {
   const qc = useQueryClient();
+  const { isAuthenticated } = useAdminAuth();
+  const [backupRunning, setBackupRunning] = useState(false);
+  const backupBusy = useRef(false);
+  const [readyBackup, setReadyBackup] = useState<Awaited<ReturnType<typeof backupExport>> | null>(null);
+
+  const handleBackup = async () => {
+    if (!isAuthenticated || backupBusy.current) return;
+    if (readyBackup) {
+      downloadBackup(readyBackup.blob, readyBackup.filename);
+      setReadyBackup(null);
+      return;
+    }
+    backupBusy.current = true;
+    setBackupRunning(true);
+    const id = toast.loading('Preparando copia de seguridad…');
+    try {
+      const backup = await backupExport((completed, total) => {
+        toast.loading(`Preparando copia de seguridad… ${completed}/${total}`, { id });
+      });
+      if (window.matchMedia('(pointer: coarse)').matches) {
+        // A fresh click preserves user activation in Safari after the reads finish.
+        setReadyBackup(backup);
+        toast.success('Copia lista. Tocá Descargar copia de seguridad para guardarla.', { id });
+      } else {
+        downloadBackup(backup.blob, backup.filename);
+        toast.success('Copia de seguridad descargada.', { id });
+      }
+    } catch {
+      toast.error('No pude generar la copia de seguridad. Intentá de nuevo.', { id });
+    } finally {
+      backupBusy.current = false;
+      setBackupRunning(false);
+    }
+  };
   const [form, setForm] = useState<Record<string, string>>({});
   const [heroUploading, setHeroUploading] = useState(false);
   const [historiaUploading, setHistoriaUploading] = useState(false);
@@ -633,6 +670,13 @@ export default function AdminConfiguracion() {
           <Save size={16} /> {saveMutation.isPending ? 'Guardando...' : 'Guardar'}
         </button>
       </div>
+
+      {isAuthenticated && (
+        <Button type="button" variant="outline" onClick={handleBackup} disabled={backupRunning} className="mb-6 max-w-full whitespace-normal">
+          {backupRunning ? <Loader2 className="animate-spin" /> : <Download />}
+          Descargar copia de seguridad
+        </Button>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-5xl">
         {/* Business info */}
