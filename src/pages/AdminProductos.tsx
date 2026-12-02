@@ -560,13 +560,12 @@ export default function AdminProductos() {
         <h2 className="font-display text-2xl font-bold text-espresso">Productos</h2>
         <div className="flex flex-wrap items-center gap-3">
           <button onClick={async () => {
-            setSyncing(true);
             try {
-              const { data, error } = await supabase.functions.invoke('sync-prices-from-sheet');
-              if (error) { setLastSyncStatus('error'); toast.error(`Error al sincronizar precios: ${error?.message || 'Error desconocido'}`); }
-              else { setLastSyncStatus('ok'); toast.success(`Precios sincronizados: ${data.updated} productos actualizados`); qc.invalidateQueries({ queryKey: ['admin-products'] }); }
-            } catch (err: any) { setLastSyncStatus('error'); toast.error(`Error al sincronizar precios: ${err?.message || 'Error desconocido'}`); }
-            finally { setSyncing(false); }
+              const { openPriceSyncModal } = await import('@/components/admin/PriceSyncModal');
+              openPriceSyncModal(() => qc.invalidateQueries({ queryKey: ['admin-products'] }));
+            } catch {
+              toast.error('No pude abrir la vista previa. Intentá nuevamente.');
+            }
           }} disabled={syncing} className="flex items-center gap-2 rounded-full border border-espresso text-espresso px-4 py-2 text-sm font-semibold hover:bg-espresso/10 transition-colors disabled:opacity-50">
             <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} /> Sincronizar precios
           </button>
