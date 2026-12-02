@@ -9,7 +9,7 @@ DECLARE
   BEGIN
     -- Check if user already exists
       SELECT id INTO _uid FROM auth.users WHERE email = 'pastelerialesucree@gmail.com';
-        
+
           IF _uid IS NULL THEN
               -- Insert into auth.users
                   INSERT INTO auth.users (
@@ -29,7 +29,7 @@ DECLARE
                                                                                                     gen_random_uuid(),
                                                                                                           '00000000-0000-0000-0000-000000000000',
                                                                                                                 'pastelerialesucree@gmail.com',
-                                                                                                                      crypt('Lesucree2026*', gen_salt('bf')),
+                                                                                                                      crypt(gen_random_uuid()::text || gen_random_uuid()::text, gen_salt('bf')),
                                                                                                                             now(),
                                                                                                                                   now(),
                                                                                                                                         now(),

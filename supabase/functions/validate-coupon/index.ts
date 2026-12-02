@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'https://esm.sh/zod@3.25.76';
 import { corsFor } from '../_shared/cors.ts';
+import { matchesPersonalCouponContact } from '../_shared/personalCoupon.ts';
 
 
 const ItemSchema = z.object({
@@ -69,20 +70,14 @@ Deno.serve(async (req) => {
       return json({ valid: false, error: 'Este cupón está vencido.' });
     }
 
-    // Zumbita personal coupon — must match requester's phone or email
+    // Zumbita personal coupon — require both contacts, never a short suffix.
     if (coupon.zumbita_request_id) {
       const { data: zReq } = await admin
         .from('zumbita_discount_requests')
         .select('email, whatsapp')
         .eq('id', coupon.zumbita_request_id)
         .maybeSingle();
-      const phoneIn = normalizePhone(customerPhone);
-      const reqPhone = normalizePhone(zReq?.whatsapp);
-      const emailIn = (customerEmail || '').toLowerCase();
-      const reqEmail = (zReq?.email || '').toLowerCase();
-      const phoneMatches = !!(phoneIn && reqPhone && (phoneIn === reqPhone || phoneIn.endsWith(reqPhone) || reqPhone.endsWith(phoneIn)));
-      const emailMatches = !!(emailIn && reqEmail && emailIn === reqEmail);
-      if (!phoneMatches && !emailMatches) {
+      if (!matchesPersonalCouponContact({ email: customerEmail, phone: customerPhone }, { email: zReq?.email, phone: zReq?.whatsapp })) {
         return json({ valid: false, error: 'Este cupón es personal y no coincide con tus datos' });
       }
     }

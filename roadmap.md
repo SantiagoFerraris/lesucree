@@ -1,5 +1,12 @@
 # Tooling scope
 
+# Selected security findings
+
+- [x] Require both contacts and reject short phone suffixes when validating personal coupons; deploy and regression-test.
+- [x] Restrict login-limit reset to a verified administrator's own email; deploy and verify anonymous/invalid-session rejection.
+- [ ] Verify contact ownership before personal-coupon redemption: awaiting approval for a customer-facing verification step.
+- [ ] Close seeded-password finding: literal removed from source, but live password remains valid and requires administrator rotation.
+
 # Price history and reversals
 
 - [x] Require explicit sync modes and add guarded server-log reversals with base-price recomputation.

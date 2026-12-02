@@ -38,6 +38,14 @@ Deno.serve(async (req) => {
     try { await admin.rpc('cleanup_old_rate_limits'); } catch { /* ignore */ }
 
     if (action === 'reset') {
+      const authorization = req.headers.get('Authorization');
+      if (!authorization?.startsWith('Bearer ')) return json({ allowed: false }, 401);
+      const { data: { user }, error: authError } = await admin.auth.getUser(authorization.slice(7));
+      if (authError || !user) return json({ allowed: false }, 401);
+      const verifiedEmail = user.email?.trim().toLowerCase();
+      if (!verifiedEmail || verifiedEmail !== email) return json({ allowed: false }, 403);
+      const { data: role, error: roleError } = await admin.from('user_roles').select('id').eq('user_id', user.id).eq('role', 'admin').maybeSingle();
+      if (roleError || !role) return json({ allowed: false }, 403);
       await admin.from('rate_limits').delete().eq('identifier', identifier).eq('action_type', 'admin_login');
       return json({ allowed: true });
     }
