@@ -611,7 +611,10 @@ export type Database = {
           created_at: string | null
           id: string
           kind: string | null
+          new_label: string | null
           new_price: number | null
+          note: string | null
+          old_label: string | null
           old_price: number | null
           product_id: string | null
           product_name: string | null
@@ -627,7 +630,10 @@ export type Database = {
           created_at?: string | null
           id?: string
           kind?: string | null
+          new_label?: string | null
           new_price?: number | null
+          note?: string | null
+          old_label?: string | null
           old_price?: number | null
           product_id?: string | null
           product_name?: string | null
@@ -642,7 +648,10 @@ export type Database = {
           created_at?: string | null
           id?: string
           kind?: string | null
+          new_label?: string | null
           new_price?: number | null
+          note?: string | null
+          old_label?: string | null
           old_price?: number | null
           product_id?: string | null
           product_name?: string | null
