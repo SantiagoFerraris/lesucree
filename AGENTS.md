@@ -9,3 +9,4 @@
 - Mount the price-sync review dialog through its lazy-loaded imperative entry point; this confines host-page integration to the existing button handler while keeping preview and apply state inside the dialog.
 - Keep price-history actions in their dedicated dialog and derive reversals from server logs with compare-and-set writes; this prevents client prices or later edits from being restored accidentally.
 - Keep personal-coupon contact matching in a server helper with regression tests; contact matching must not be treated as verified contact ownership.
+- Never create authentication users or credentials in seeds or migrations; assign protected roles only to existing manually provisioned accounts, preventing seeded credential exposure.

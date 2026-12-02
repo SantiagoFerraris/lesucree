@@ -53,6 +53,22 @@ npm run preview    # serve the production output locally
 
 Local storefront reads require a reachable configured backend; administration also requires an existing account with an admin role. Running Vite does not create tables, seed an administrator, or start Edge Functions locally.
 
+### Manually provisioning an administrator
+
+This project uses Lovable Cloud authentication, not a separately accessible provider dashboard. Create or invite the account manually through Cloud authentication management; the account owner sets the password through the authentication flow. Never put a password in SQL, a seed, a migration, or source files.
+
+After the account exists, an authorized operator can assign its role with the following SQL, replacing the example email with that account's email:
+
+```sql
+INSERT INTO public.user_roles (user_id, role)
+SELECT id, 'admin'::public.app_role
+FROM auth.users
+WHERE lower(email) = lower('administrator@example.com')
+ON CONFLICT (user_id, role) DO NOTHING;
+```
+
+This assigns a role only to an existing user and does not create an account or change its password. Editing an already-applied migration does not rotate existing credentials. Any previously exposed password must still be changed through the admin panel's password-change flow; historical repository copies may retain it.
+
 CI (`.github/workflows/deploy.yml`) installs locked dependencies and runs typecheck, tests and build on every push to `main`. Despite its filename, the workflow builds only; publishing/deployment is a separate action. The typecheck explicitly targets `tsconfig.app.json` because the root configuration uses project references.
 
 Unit tests cover customer grouping precedence, promotion price selection and product-status behavior. Excel import regression tests exercise generated XLSX/XLS/CSV files through the unchanged modal with a mocked write, so they never create real orders. Run a focused suite with `npm test -- src/lib/customerKey.test.ts`.

@@ -31,3 +31,8 @@
 
 - [x] Add and verify a public read-only sitemap function with visible product URLs and authoritative lastmod values; live GET returns 7 static pages and 63 products.
 - [x] Add the sitemap rewrite without changing existing headers; robots and fallback references are correct. The domain currently serves the 7-page fallback until this rewrite is published.
+# Credential cleanup
+
+- [x] Remove user creation from the legacy administrator migration; assign roles only to an existing user.
+- [x] Audit all tracked files for literal credentials and confirm server-only secret handling; extended to hidden/untracked project files.
+- [x] Document manual administrator provisioning and run regression checks; 43 tests passed.
