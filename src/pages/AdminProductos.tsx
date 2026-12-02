@@ -16,6 +16,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { ProductPriceHistory } from '@/components/admin/PriceHistoryModal';
 
 function PositionInput({ name, position, total, disabled, onConfirm }: {
   name: string; position: number; total: number; disabled: boolean; onConfirm: (position: number) => void;
@@ -627,6 +628,7 @@ export default function AdminProductos() {
             <div className="mb-4 flex items-center gap-2 text-xs text-warm-gray">
               <span className={`w-2 h-2 rounded-full ${statusDot.color}`} />
               <span>{statusDot.label}</span>
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs text-espresso" onClick={() => { void import('@/components/admin/PriceHistoryModal').then(({ openPriceHistoryModal }) => openPriceHistoryModal(async () => { await qc.invalidateQueries({ queryKey: ['admin-products'] }); await qc.invalidateQueries({ queryKey: ['product-price-history'] }); })).catch(() => toast.error('No pude abrir el historial.')); }}>Ver historial de precios</Button>
             </div>
           );
         }
@@ -634,6 +636,7 @@ export default function AdminProductos() {
           <div className="mb-4">
             <p className="text-xs text-warm-gray flex items-center gap-2">
               <span>Última sincronización: {new Date(lastSync).toLocaleString('es-AR')}</span>
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs text-espresso" onClick={() => { void import('@/components/admin/PriceHistoryModal').then(({ openPriceHistoryModal }) => openPriceHistoryModal(async () => { await qc.invalidateQueries({ queryKey: ['admin-products'] }); await qc.invalidateQueries({ queryKey: ['product-price-history'] }); })).catch(() => toast.error('No pude abrir el historial.')); }}>Ver historial de precios</Button>
               <span className="inline-flex items-center gap-1">
                 <span className={`w-2 h-2 rounded-full ${statusDot.color}`} />
                 <span>{statusDot.label}</span>
@@ -1025,6 +1028,8 @@ export default function AdminProductos() {
                   </div>
                 )}
               </div>
+
+              {editing && <ProductPriceHistory key={editing.id} productId={editing.id} />}
 
               <div className="flex gap-3 mt-6">
                 <button type="button" onClick={closeForm} className="flex-1 rounded-full border border-gray-200 py-2.5 text-sm font-semibold hover:bg-gray-50 transition-colors active:scale-95">Cancelar</button>

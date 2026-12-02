@@ -1,5 +1,12 @@
 # Tooling scope
 
+# Price history and reversals
+
+- [x] Require explicit sync modes and add guarded server-log reversals with base-price recomputation.
+- [x] Add batch history, selective reversals, confirmation and filtered CSV export; wire the existing undo button.
+- [x] Add only the history link and read-only last-20 section in the product editor.
+- [x] Run regression checks and deploy; live admin reads/no-mode rejection/empty reversal passed, fixture-based UI and in-memory server reversal checks passed without changing customer prices.
+
 - [x] Explicitly preserve the product-row type through sorting in AdminProductos; preview build is clean.
 - [x] Remove unused Drizzle/Postgres tooling and stale dependency entries; @types/dompurify was already absent.
 - [x] Verify maintained SheetJS 0.20.3 through XLSX/XLS/CSV import tests without changing the modal.

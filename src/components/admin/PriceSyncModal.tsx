@@ -12,7 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const proposalSchema = z.object({
   kind: z.enum(['product', 'variant']), id: z.string(), productId: z.string(), productName: z.string(),
@@ -142,7 +142,7 @@ export default function PriceSyncModal({ onClose, onApplied }: { onClose: () => 
                 return <li key={`${s.id}:${i}`} className="break-words">{p?.productName ?? 'Producto'}{p?.variantLabel ? ` — ${p.variantLabel}` : ''}: {s.reason === 'sheet_changed' ? 'la planilla o el precio cambiaron; revisá una nueva vista previa' : 'no se pudo guardar el cambio'}</li>;
               })}</ul></>}
               {result.errors?.length ? <p className="text-destructive">Hubo problemas al completar la sincronización. Revisá los precios antes de volver a intentarlo.</p> : null}
-              <Tooltip><TooltipTrigger asChild><span className="inline-flex" tabIndex={0}><Button disabled variant="outline"><Undo2 className="mr-2 h-4 w-4" /> Deshacer esta sincronización</Button></span></TooltipTrigger><TooltipContent className="z-[10001]">próximamente</TooltipContent></Tooltip>
+              <Button variant="outline" disabled={!result.applied.length || applying} onClick={() => { void import('./PriceHistoryModal').then(({ openPriceHistoryModal }) => openPriceHistoryModal(onApplied, result.batchId)).catch(() => setError('No pude abrir el historial. Intentá nuevamente.')); }}><Undo2 className="mr-2 h-4 w-4" /> Deshacer esta sincronización</Button>
             </div> : <>
               {preview.proposals.length === 0 ? <p className="py-6 text-center font-semibold text-espresso">Todo está al día</p> : <>
                 <div className="mb-3 flex flex-wrap items-center gap-3">

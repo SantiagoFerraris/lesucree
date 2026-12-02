@@ -7,3 +7,4 @@
 - Generate the dynamic sitemap in a public read-only Edge Function and mirror the static fallback entries; this keeps product visibility server-filtered without changing storefront rendering.
 - Share browser error reporting through ErrorBoundary and enforce IP quotas with a service-role-only locking RPC; this keeps global listeners lightweight and concurrent reports bounded.
 - Mount the price-sync review dialog through its lazy-loaded imperative entry point; this confines host-page integration to the existing button handler while keeping preview and apply state inside the dialog.
+- Keep price-history actions in their dedicated dialog and derive reversals from server logs with compare-and-set writes; this prevents client prices or later edits from being restored accidentally.
