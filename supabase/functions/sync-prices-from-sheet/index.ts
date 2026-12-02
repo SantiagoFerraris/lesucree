@@ -402,7 +402,6 @@ if (import.meta.main) Deno.serve(async (req) => {
           const batchId = crypto.randomUUID();
           const applied: Proposal[] = [];
           const errors: string[] = [];
-          const logRows: Record<string, unknown>[] = [];
           const touchedProducts = new Set<string>();
           const productNameById = new Map(products.map((p) => [p.id, p.name]));
 
@@ -411,20 +410,28 @@ if (import.meta.main) Deno.serve(async (req) => {
                       const patch = p.kind === 'variant' && p.newLabel !== null
                                     ? { price: p.newPrice, label: p.newLabel }
                                     : { price: p.newPrice };
-                      const { error } = await admin.from(table).update(patch).eq('id', p.id);
-                      if (error) {
-                                    errors.push(`${p.productName}${p.variantLabel ? ` (${p.variantLabel})` : ''}: ${error.message}`);
-                                    skipped.push({ id: p.id, reason: 'update_failed' });
-                                    continue;
-                      }
-                      applied.push(p);
-                      logRows.push({
+                      const logId = crypto.randomUUID();
+                      const { error: logError } = await admin.from('price_change_log').insert({
+                                    id: logId,
                                     batch_id: batchId, kind: p.kind, product_id: p.productId,
                                     variant_id: p.kind === 'variant' ? p.id : null,
                                     product_name: p.productName, variant_label: p.variantLabel,
                                     old_price: p.oldPrice, new_price: p.newPrice, source: 'sheet', actor: user.id,
                                     old_label: p.variantLabel, new_label: p.newLabel ?? p.variantLabel, note,
                       });
+                      if (logError) {
+                                    errors.push(`price_change_log: ${logError.message}`);
+                                    continue;
+                      }
+                      const { data: changed, error } = await admin.from(table).update(patch).eq('id', p.id).eq('price', p.oldPrice).select('id');
+                      if (error || !changed?.length) {
+                                    const { error: deleteError } = await admin.from('price_change_log').delete().eq('id', logId);
+                                    if (deleteError) errors.push(`price_change_log: ${deleteError.message}`);
+                                    if (error) errors.push(`${p.productName}${p.variantLabel ? ` (${p.variantLabel})` : ''}: ${error.message}`);
+                                    skipped.push({ id: p.id, reason: error ? 'update_failed' : 'changed_since' });
+                                    continue;
+                      }
+                      applied.push(p);
                       if (p.kind === 'variant') touchedProducts.add(p.productId);
           }
 
@@ -438,19 +445,26 @@ if (import.meta.main) Deno.serve(async (req) => {
                       const minCents = Math.min(...fresh.map((v) => Math.round(Number(v.price) * 100)));
                       const oldCents = Math.round(Number(prod.price) * 100);
                       if (minCents === oldCents) continue;
-                      const { error } = await admin.from('products').update({ price: minCents / 100 }).eq('id', pid);
-                      if (error) { errors.push(`${productNameById.get(pid)}: ${error.message}`); continue; }
-                      logRows.push({
+                      const oldPrice = Number(prod.price);
+                      const logId = crypto.randomUUID();
+                      const { error: logError } = await admin.from('price_change_log').insert({
+                                    id: logId,
                                     batch_id: batchId, kind: 'product', product_id: pid, variant_id: null,
                                     product_name: productNameById.get(pid) ?? null, variant_label: null,
                                     old_price: oldCents / 100, new_price: minCents / 100, source: 'sheet', actor: user.id,
                                     old_label: null, new_label: null, note,
                       });
-          }
-
-          if (logRows.length > 0) {
-                      const { error } = await admin.from('price_change_log').insert(logRows);
-                      if (error) errors.push(`price_change_log: ${error.message}`);
+                      if (logError) {
+                                    errors.push(`price_change_log: ${logError.message}`);
+                                    continue;
+                      }
+                      const { data: changed, error } = await admin.from('products').update({ price: minCents / 100 }).eq('id', pid).eq('price', oldPrice).select('id');
+                      if (error || !changed?.length) {
+                                    const { error: deleteError } = await admin.from('price_change_log').delete().eq('id', logId);
+                                    if (deleteError) errors.push(`price_change_log: ${deleteError.message}`);
+                                    if (error) errors.push(`${productNameById.get(pid)}: ${error.message}`);
+                                    skipped.push({ id: pid, reason: error ? 'update_failed' : 'changed_since' });
+                      }
           }
 
           if (result.sheetProductIds.length > 0) {

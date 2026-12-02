@@ -563,8 +563,12 @@ export default function AdminProductos() {
           <button onClick={async () => {
             try {
               const { openPriceSyncModal } = await import('@/components/admin/PriceSyncModal');
-              openPriceSyncModal(() => qc.invalidateQueries({ queryKey: ['admin-products'] }));
+              openPriceSyncModal(() => {
+                setLastSyncStatus('ok');
+                return qc.invalidateQueries({ queryKey: ['admin-products'] });
+              });
             } catch {
+              setLastSyncStatus('error');
               toast.error('No pude abrir la vista previa. Intentá nuevamente.');
             }
           }} disabled={syncing} className="flex items-center gap-2 rounded-full border border-espresso text-espresso px-4 py-2 text-sm font-semibold hover:bg-espresso/10 transition-colors disabled:opacity-50">
