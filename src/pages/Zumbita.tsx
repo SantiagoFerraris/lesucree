@@ -68,13 +68,15 @@ export default function Zumbita() {
 
     setLoading(true);
 
-    const { error } = await (supabase.from('zumbita_discount_requests' as any) as any).insert({
-      customer_name: name,
-      email: email || null,
-      whatsapp,
-      message: message || null,
-      is_zumbita_student: true,
-      status: 'pending',
+    const { error } = await supabase.functions.invoke('create-zumbita-request', {
+      body: {
+        customer_name: name,
+        email: email || null,
+        whatsapp,
+        message: message || null,
+        is_zumbita_student: true,
+        honeypot,
+      },
     });
 
     setLoading(false);
