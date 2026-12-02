@@ -604,6 +604,55 @@ export type Database = {
           },
         ]
       }
+      price_change_log: {
+        Row: {
+          actor: string | null
+          batch_id: string
+          created_at: string | null
+          id: string
+          kind: string | null
+          new_price: number | null
+          old_price: number | null
+          product_id: string | null
+          product_name: string | null
+          reverted_at: string | null
+          source: string | null
+          variant_id: string | null
+          variant_label: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          batch_id: string
+          created_at?: string | null
+          id?: string
+          kind?: string | null
+          new_price?: number | null
+          old_price?: number | null
+          product_id?: string | null
+          product_name?: string | null
+          reverted_at?: string | null
+          source?: string | null
+          variant_id?: string | null
+          variant_label?: string | null
+        }
+        Update: {
+          actor?: string | null
+          batch_id?: string
+          created_at?: string | null
+          id?: string
+          kind?: string | null
+          new_price?: number | null
+          old_price?: number | null
+          product_id?: string | null
+          product_name?: string | null
+          reverted_at?: string | null
+          source?: string | null
+          variant_id?: string | null
+          variant_label?: string | null
+        }
+        Relationships: []
+      }
       product_variants: {
         Row: {
           created_at: string | null
