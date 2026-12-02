@@ -292,7 +292,7 @@ export default function Catalogo() {
               ))}
               {paginatedProducts?.map((p, i) => (
                 <div key={p.id} onClick={() => openProduct(p)} className="cursor-pointer">
-                  <ProductCard product={p} index={reveal.isVisible ? i : -1} variants={getVariants(p.id)} categories={dbCategories} activePromotions={promosMap} />
+                  <ProductCard product={p} priority={i < 4} index={reveal.isVisible ? i : -1} variants={getVariants(p.id)} categories={dbCategories} activePromotions={promosMap} />
                 </div>
               ))}
             </div>

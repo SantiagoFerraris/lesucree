@@ -16,9 +16,10 @@ interface Props {
   compact?: boolean;
   categories?: Category[];
   activePromotions?: Map<string, ActivePromotion[]>;
+  priority?: boolean;
 }
 
-function ProductCardImpl({ product, index = 0, variants, compact = false, categories: categoriesProp, activePromotions: activePromotionsProp }: Props) {
+function ProductCardImpl({ product, index = 0, variants, compact = false, categories: categoriesProp, activePromotions: activePromotionsProp, priority = false }: Props) {
   const { addToCart, setIsOpen } = useCart();
   const [added, setAdded] = useState(false);
   const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
@@ -90,6 +91,8 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
           src={product.image_url}
           alt={product.name}
           productName={product.name}
+          priority={priority}
+          sizes={compact ? '100vw' : '(min-width: 1232px) 373.34px, (min-width: 1024px) calc((100vw - 112px) / 3), (min-width: 640px) calc((100vw - 88px) / 2), (max-width: 374px) calc(100vw - 48px), calc(100vw - 56px)'}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
         {badgeLabel && (
