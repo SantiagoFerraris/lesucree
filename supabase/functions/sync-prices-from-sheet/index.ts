@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsFor } from '../_shared/cors.ts';
-import { computeProposals, selectChanges, type ChangeRequest, type Proposal, type SheetRow } from '../_shared/sheetSync.ts';
+import { computeProposals, selectChanges, selectTransitional, type ChangeRequest, type Proposal, type SheetRow } from '../_shared/sheetSync.ts';
 
 
 Deno.serve(async (req) => {
@@ -122,9 +122,10 @@ Deno.serve(async (req) => {
                                     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
                       });
 
-          // Request mode: 'preview' | 'apply' | undefined (transitional: apply all)
+          // No-mode calls only apply proposals without safety flags.
           let mode: 'preview' | 'apply' | undefined;
           let requested: ChangeRequest[] = [];
+          let note: string | null = null;
           try {
                       const raw = await req.text();
                       const body = raw ? JSON.parse(raw) : {};
@@ -132,14 +133,18 @@ Deno.serve(async (req) => {
                                     return json({ error: 'Invalid mode' }, 400);
                       }
                       mode = body?.mode;
+                      if (body?.note !== undefined) {
+                                    if (typeof body.note !== 'string' || body.note.length > 200) return json({ error: 'Invalid note' }, 400);
+                                    note = body.note;
+                      }
                       if (mode === 'apply') {
                                     if (!Array.isArray(body.changes) || body.changes.length > 5000) return json({ error: 'Invalid changes' }, 400);
                                     for (const c of body.changes) {
-                                                    if (!c || (c.kind !== 'product' && c.kind !== 'variant') || typeof c.id !== 'string' || typeof c.newPrice !== 'number' || !Number.isFinite(c.newPrice)) {
+                                                    if (!c || (c.kind !== 'product' && c.kind !== 'variant') || typeof c.id !== 'string' || typeof c.newPrice !== 'number' || !Number.isFinite(c.newPrice) || (c.newLabel !== null && typeof c.newLabel !== 'string')) {
                                                                       return json({ error: 'Invalid changes' }, 400);
                                                     }
                                     }
-                                    requested = body.changes.map((c: ChangeRequest) => ({ kind: c.kind, id: c.id, newPrice: c.newPrice }));
+                                    requested = body.changes.map((c: ChangeRequest) => ({ kind: c.kind, id: c.id, newPrice: c.newPrice, newLabel: c.newLabel }));
                       }
           } catch {
                       return json({ error: 'Invalid JSON body' }, 400);
@@ -147,6 +152,7 @@ Deno.serve(async (req) => {
 
           const productIdIdx = headers.indexOf('product_id');
           const nameIdx = headers.indexOf('product_name');
+          const categoryIdx = headers.indexOf('category');
           const priceIdx = headers.indexOf('price');
           const variantNameIdx = headers.indexOf('variant_name');
           const variantPriceIdx = headers.indexOf('variant_price');
@@ -161,6 +167,7 @@ Deno.serve(async (req) => {
                                     rowNum: i + 2,
                                     productId: cell(cols, productIdIdx),
                                     productName: cell(cols, nameIdx),
+                                    category: cell(cols, categoryIdx),
                                     price: cell(cols, priceIdx),
                                     variantName: cell(cols, variantNameIdx),
                                     variantPrice: cell(cols, variantPriceIdx),
@@ -169,16 +176,17 @@ Deno.serve(async (req) => {
 
           const admin = createClient(supabaseUrl, supabaseServiceKey);
           const loadDb = async () => {
-                      const [{ data: products, error: pe }, { data: variants, error: ve }] = await Promise.all([
-                                    admin.from('products').select('id, name, price'),
-                                    admin.from('product_variants').select('id, product_id, label, price'),
+                      const [{ data: products, error: pe }, { data: variants, error: ve }, { data: categories, error: ce }] = await Promise.all([
+                                    admin.from('products').select('id, name, price, category'),
+                                    admin.from('product_variants').select('id, product_id, label, price, sort_order').order('sort_order'),
+                                    admin.from('categories').select('value, label'),
                       ]);
-                      if (pe || ve || !products || !variants) throw new Error('Failed to fetch products');
-                      return { products, variants };
+                      if (pe || ve || ce || !products || !variants || !categories) throw new Error('Failed to fetch products');
+                      return { products, variants, categories };
           };
 
-          const { products, variants } = await loadDb();
-          const result = computeProposals(rows, products, variants);
+          const { products, variants, categories } = await loadDb();
+          const result = computeProposals(rows, products, variants, categories);
 
           if (mode === 'preview') {
                       return json({
@@ -192,7 +200,7 @@ Deno.serve(async (req) => {
 
           const { selected, skipped } = mode === 'apply'
                       ? selectChanges(result.proposals, requested)
-                      : { selected: result.proposals, skipped: [] as { id: string; reason: string }[] };
+                      : selectTransitional(result.proposals);
 
           const batchId = crypto.randomUUID();
           const applied: Proposal[] = [];
@@ -203,7 +211,10 @@ Deno.serve(async (req) => {
 
           for (const p of selected) {
                       const table = p.kind === 'variant' ? 'product_variants' : 'products';
-                      const { error } = await admin.from(table).update({ price: p.newPrice }).eq('id', p.id);
+                      const patch = p.kind === 'variant' && p.newLabel !== null
+                                    ? { price: p.newPrice, label: p.newLabel }
+                                    : { price: p.newPrice };
+                      const { error } = await admin.from(table).update(patch).eq('id', p.id);
                       if (error) {
                                     errors.push(`${p.productName}${p.variantLabel ? ` (${p.variantLabel})` : ''}: ${error.message}`);
                                     skipped.push({ id: p.id, reason: 'update_failed' });
@@ -215,6 +226,7 @@ Deno.serve(async (req) => {
                                     variant_id: p.kind === 'variant' ? p.id : null,
                                     product_name: p.productName, variant_label: p.variantLabel,
                                     old_price: p.oldPrice, new_price: p.newPrice, source: 'sheet', actor: user.id,
+                                    old_label: p.variantLabel, new_label: p.newLabel ?? p.variantLabel, note,
                       });
                       if (p.kind === 'variant') touchedProducts.add(p.productId);
           }
@@ -235,6 +247,7 @@ Deno.serve(async (req) => {
                                     batch_id: batchId, kind: 'product', product_id: pid, variant_id: null,
                                     product_name: productNameById.get(pid) ?? null, variant_label: null,
                                     old_price: oldCents / 100, new_price: minCents / 100, source: 'sheet', actor: user.id,
+                                    old_label: null, new_label: null, note,
                       });
           }
 
