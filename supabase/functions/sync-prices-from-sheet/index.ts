@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsFor } from '../_shared/cors.ts';
+import { computeProposals, selectChanges, type ChangeRequest, type Proposal, type SheetRow } from '../_shared/sheetSync.ts';
 
 
 Deno.serve(async (req) => {
@@ -115,289 +116,150 @@ Deno.serve(async (req) => {
           const headers = parseCsvLine(lines[0]).map((h) =>
                       norm(h).replace(/\s+/g, '_')
                                                          );
-                       const nameIdx = headers.indexOf('product_name');
-                       const priceIdx = headers.indexOf('price');
-                       const variantNameIdx = headers.indexOf('variant_name');
-                       const variantPriceIdx = headers.indexOf('variant_price');
-                       // Optional category column, matched by header name (any position)
-                       const categoryIdx = headers.findIndex((h) =>
-                                   ['category', 'categoria'].includes(h)
-                                 );
-                       // Optional product_id column (alias: id), matched by header name (any position)
-                       const productIdIdx = headers.findIndex((h) =>
-                                   ['product_id', 'id'].includes(h)
-                                 );
+          const json = (body: unknown, status = 200) =>
+                      new Response(JSON.stringify(body), {
+                                    status,
+                                    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                      });
 
-          if (nameIdx === -1 || priceIdx === -1) {
-                      return new Response(
-                                    JSON.stringify({
-                                                    updated: 0,
-                                                    skipped: 0,
-                                                    errors: ['CSV missing required columns: product_name, price'],
-                                    }),
-                            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-                                  );
+          // Request mode: 'preview' | 'apply' | undefined (transitional: apply all)
+          let mode: 'preview' | 'apply' | undefined;
+          let requested: ChangeRequest[] = [];
+          try {
+                      const raw = await req.text();
+                      const body = raw ? JSON.parse(raw) : {};
+                      if (body?.mode !== undefined && body.mode !== 'preview' && body.mode !== 'apply') {
+                                    return json({ error: 'Invalid mode' }, 400);
+                      }
+                      mode = body?.mode;
+                      if (mode === 'apply') {
+                                    if (!Array.isArray(body.changes) || body.changes.length > 5000) return json({ error: 'Invalid changes' }, 400);
+                                    for (const c of body.changes) {
+                                                    if (!c || (c.kind !== 'product' && c.kind !== 'variant') || typeof c.id !== 'string' || typeof c.newPrice !== 'number' || !Number.isFinite(c.newPrice)) {
+                                                                      return json({ error: 'Invalid changes' }, 400);
+                                                    }
+                                    }
+                                    requested = body.changes.map((c: ChangeRequest) => ({ kind: c.kind, id: c.id, newPrice: c.newPrice }));
+                      }
+          } catch {
+                      return json({ error: 'Invalid JSON body' }, 400);
           }
+
+          const productIdIdx = headers.indexOf('product_id');
+          const nameIdx = headers.indexOf('product_name');
+          const priceIdx = headers.indexOf('price');
+          const variantNameIdx = headers.indexOf('variant_name');
+          const variantPriceIdx = headers.indexOf('variant_price');
+          if (productIdIdx === -1 || priceIdx === -1) {
+                      return json({ updated: 0, skipped: 0, errors: ['CSV missing required columns: product_id, price'] });
+          }
+
+          const cell = (cols: string[], idx: number) => (idx >= 0 ? cols[idx] ?? '' : '');
+          const rows: SheetRow[] = lines.slice(1).map((line, i) => {
+                      const cols = parseCsvLine(line);
+                      return {
+                                    rowNum: i + 2,
+                                    productId: cell(cols, productIdIdx),
+                                    productName: cell(cols, nameIdx),
+                                    price: cell(cols, priceIdx),
+                                    variantName: cell(cols, variantNameIdx),
+                                    variantPrice: cell(cols, variantPriceIdx),
+                      };
+          });
 
           const admin = createClient(supabaseUrl, supabaseServiceKey);
+          const loadDb = async () => {
+                      const [{ data: products, error: pe }, { data: variants, error: ve }] = await Promise.all([
+                                    admin.from('products').select('id, name, price'),
+                                    admin.from('product_variants').select('id, product_id, label, price'),
+                      ]);
+                      if (pe || ve || !products || !variants) throw new Error('Failed to fetch products');
+                      return { products, variants };
+          };
 
-          const { data: products } = await admin
-                       .from('products')
-                       .select('id, name, category');
-                       const { data: categories } = await admin
-                         .from('categories')
-                         .select('value, label');
-                       const { data: variants } = await admin
-                         .from('product_variants')
-                         .select('id, product_id, label, price, sort_order')
-                         .order('sort_order');
+          const { products, variants } = await loadDb();
+          const result = computeProposals(rows, products, variants);
 
-          if (!products) {
-                      return new Response(
-                                    JSON.stringify({
-                                                    updated: 0,
-                                                    skipped: 0,
-                                                    errors: ['Failed to fetch products'],
-                                    }),
-                            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-                                  );
+          if (mode === 'preview') {
+                      return json({
+                                    proposals: result.proposals,
+                                    rejected: result.rejected,
+                                    notInSheet: result.notInSheet,
+                                    unchanged: result.unchanged,
+                                    derivedBasePrices: result.derivedBasePrices,
+                      });
           }
 
-          // Map any category value OR label (normalized) -> canonical category value
-          const categoryAliasMap = new Map<string, string>();
-          for (const c of categories || []) {
-                      if (c.value) categoryAliasMap.set(norm(c.value), c.value);
-                      if (c.label) categoryAliasMap.set(norm(c.label), c.value);
-          }
+          const { selected, skipped } = mode === 'apply'
+                      ? selectChanges(result.proposals, requested)
+                      : { selected: result.proposals, skipped: [] as { id: string; reason: string }[] };
 
-          function resolveCategory(raw: string): string | null {
-                      if (!raw) return null;
-                      return categoryAliasMap.get(norm(raw)) ?? null;
-          }
+          const batchId = crypto.randomUUID();
+          const applied: Proposal[] = [];
+          const errors: string[] = [];
+          const logRows: Record<string, unknown>[] = [];
+          const touchedProducts = new Set<string>();
+          const productNameById = new Map(products.map((p) => [p.id, p.name]));
 
-          // category::name -> product, and name -> product[] (for ambiguity checks)
-          const productByCatName = new Map<string, typeof products[number]>();
-          const productsByName = new Map<string, typeof products[number][]>();
-          const productById = new Map<string, typeof products[number]>();
-          for (const p of products) {
-                      const n = norm(p.name);
-                      productByCatName.set(`${norm(p.category || '')}::${n}`, p);
-                      if (!productsByName.has(n)) productsByName.set(n, []);
-                      productsByName.get(n)!.push(p);
-                      productById.set(norm(p.id), p);
-          }
-
-          // Group CSV rows by product, preserving order
-          interface SheetVariant {
-                      variantName: string;
-                      variantPrice: number;
-                      basePrice: number;
-                      rowNum: number;
-          }
-
-          const sheetProductRows = new Map<string, SheetVariant[]>();
-          const groupMeta = new Map<
-                      string,
-                      { name: string; categoryRaw: string; productIdRaw: string }
-                    >();
-
-          for (let i = 1; i < lines.length; i++) {
-                      const cols = parseCsvLine(lines[i]);
-                      const productName = (cols[nameIdx] || '').trim();
-                      const priceStr = (cols[priceIdx] || '').trim();
-                      const categoryRaw =
-                                    categoryIdx >= 0 ? (cols[categoryIdx] || '').trim() : '';
-                      const productIdRaw =
-                                    productIdIdx >= 0 ? (cols[productIdIdx] || '').trim() : '';
-                      const variantName =
-                                    variantNameIdx >= 0 ? (cols[variantNameIdx] || '').trim() : '';
-                      const variantPriceStr =
-                                    variantPriceIdx >= 0 ? (cols[variantPriceIdx] || '').trim() : '';
-
-                         if (!productName) continue;
-
-                         // product_id, when present, is the authoritative grouping/match key
-                         const key = productIdRaw
-                        ? `id::${norm(productIdRaw)}`
-                        : `${norm(categoryRaw)}::${norm(productName)}`;
-                      if (!sheetProductRows.has(key)) {
-                                    sheetProductRows.set(key, []);
-                                    groupMeta.set(key, { name: productName, categoryRaw, productIdRaw });
-                      }
-
-                         sheetProductRows.get(key)!.push({
-                                       variantName,
-                                       variantPrice: parseFloat(variantPriceStr) || 0,
-                                       basePrice: parseFloat(priceStr) || 0,
-                                       rowNum: i + 1,
-                         });
-          }
-
-          let updated = 0;
-                       let skipped = 0;
-                       const errors: string[] = [];
-                       const updatedProductIds = new Set<string>();
-
-          // Iterate grouped products instead of row-by-row
-          for (const [productKey, sheetRows] of sheetProductRows) {
-                      const meta = groupMeta.get(productKey)!;
-                      const nameNorm = norm(meta.name);
-                      let product: typeof products[number] | undefined;
-
-                         if (meta.productIdRaw) {
-                                       // Authoritative match by primary key — no category/name matching
-                                       product = productById.get(norm(meta.productIdRaw));
-                                       if (!product) {
-                                                       errors.push(
-                                                                         `Unknown product_id: ${meta.productIdRaw} (row referencing ${meta.name})`
-                                                                       );
-                                                       skipped += sheetRows.length;
-                                                       continue;
-                                       }
-                         } else if (meta.categoryRaw) {
-                                       const resolved = resolveCategory(meta.categoryRaw);
-                                       if (!resolved) {
-                                                       errors.push(
-                                                                         `${meta.name} (${meta.categoryRaw}): unknown category, skipped.`
-                                                                       );
-                                                       skipped += sheetRows.length;
-                                                       continue;
-                                       }
-                                       product = productByCatName.get(`${norm(resolved)}::${nameNorm}`);
-                         } else {
-                                       const matches = productsByName.get(nameNorm) || [];
-                                       if (matches.length > 1) {
-                                                       errors.push(
-                                                                         `${meta.name}: ambiguous — exists in ${matches.length} categories (${matches
-                                                                           .map((m) => m.category)
-                                                                           .join(', ')}). Add a category column to the sheet. Skipped.`
-                                                                       );
-                                                       skipped += sheetRows.length;
-                                                       continue;
-                                       }
-                                       product = matches[0];
-                         }
-
-                         const productLabel = product
-                        ? `${product.name}${product.category ? ` (${product.category})` : ''}`
-                        : meta.name;
-
-                         if (!product) {
-                                    skipped += sheetRows.length;
+          for (const p of selected) {
+                      const table = p.kind === 'variant' ? 'product_variants' : 'products';
+                      const { error } = await admin.from(table).update({ price: p.newPrice }).eq('id', p.id);
+                      if (error) {
+                                    errors.push(`${p.productName}${p.variantLabel ? ` (${p.variantLabel})` : ''}: ${error.message}`);
+                                    skipped.push({ id: p.id, reason: 'update_failed' });
                                     continue;
                       }
-
-
-                         // DB variants for this product sorted by sort_order
-                         const dbVariants = (variants || [])
-                        .filter((v) => v.product_id === product.id)
-                        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-
-                         const hasSheetVariants = sheetRows.some(
-                                       (r) => r.variantName && r.variantPrice
-                                     );
-
-                         if (!hasSheetVariants) {
-                                       // No variants in sheet -> update base price only
-                        const basePrice = sheetRows[0]?.basePrice;
-                                       if (basePrice && !isNaN(basePrice)) {
-                                                       const { error } = await admin
-                                                         .from('products')
-                                                         .update({ price: basePrice })
-                                                         .eq('id', product.id);
-                                                       if (error) {
-                                                                         errors.push(`${productLabel}: ${error.message}`);
-                                                       } else {
-                                                                         updated++;
-                                                                         updatedProductIds.add(product.id);
-                                                       }
-                                       }
-                                       continue;
-                         }
-
-                         // Match variants by position (sort_order) and update label + price
-                         const sheetVariants = sheetRows.filter(
-                                       (r) => r.variantName && r.variantPrice
-                                     );
-
-                         if (dbVariants.length === 0) {
-                                       // Product has no variants in DB -> update base price
-                        const basePrice = sheetRows[0]?.basePrice;
-                                       if (basePrice && !isNaN(basePrice)) {
-                                                       const { error } = await admin
-                                                         .from('products')
-                                                         .update({ price: basePrice })
-                                                         .eq('id', product.id);
-                                                       if (error) {
-                                                                         errors.push(`${productLabel}: ${error.message}`);
-                                                       } else {
-                                                                         updated++;
-                                                                         updatedProductIds.add(product.id);
-                                                       }
-                                       }
-                                       continue;
-                         }
-
-                         // Update label + price by position
-                         const count = Math.min(sheetVariants.length, dbVariants.length);
-                      for (let i = 0; i < count; i++) {
-                                    const sv = sheetVariants[i];
-                                    const dbv = dbVariants[i];
-
-                        const { error } = await admin
-                                      .from('product_variants')
-                                      .update({ label: sv.variantName, price: sv.variantPrice })
-                                      .eq('id', dbv.id);
-
-                        if (error) {
-                                        errors.push(
-                                                          `Row ${sv.rowNum} (${productLabel}): ${error.message}`
-                                                        );
-                        } else {
-                                        updated++;
-                                        updatedProductIds.add(product.id);
-                        }
-                      }
-
-                         if (sheetVariants.length > dbVariants.length) {
-                                       errors.push(
-                                                       `${productLabel}: sheet has ${sheetVariants.length} variants but DB only has ${dbVariants.length}. Extra variants ignored.`
-                                                     );
-                         }
-                      if (dbVariants.length > sheetVariants.length) {
-                                    errors.push(
-                                                    `${productLabel}: DB has ${dbVariants.length} variants but sheet only has ${sheetVariants.length}. Extra DB variants untouched.`
-                                                  );
-                      }
+                      applied.push(p);
+                      logRows.push({
+                                    batch_id: batchId, kind: p.kind, product_id: p.productId,
+                                    variant_id: p.kind === 'variant' ? p.id : null,
+                                    product_name: p.productName, variant_label: p.variantLabel,
+                                    old_price: p.oldPrice, new_price: p.newPrice, source: 'sheet', actor: user.id,
+                      });
+                      if (p.kind === 'variant') touchedProducts.add(p.productId);
           }
 
-          // Recalculate base price from updated variants
-          for (const pid of updatedProductIds) {
-                      const { data: freshVariants } = await admin
-                        .from('product_variants')
-                        .select('price')
-                        .eq('product_id', pid);
-
-                         if (freshVariants && freshVariants.length > 0) {
-                                       const minPrice = Math.min(...freshVariants.map((v) => v.price));
-                                       await admin
-                                         .from('products')
-                                         .update({
-                                                           price: minPrice,
-                                                           last_price_sync: new Date().toISOString(),
-                                         })
-                                         .eq('id', pid);
-                         } else {
-                                       await admin
-                                         .from('products')
-                                         .update({ last_price_sync: new Date().toISOString() })
-                                         .eq('id', pid);
-                         }
+          // Recompute base price = min of ALL current variant prices
+          for (const pid of touchedProducts) {
+                      const [{ data: fresh }, { data: prod }] = await Promise.all([
+                                    admin.from('product_variants').select('price').eq('product_id', pid),
+                                    admin.from('products').select('price').eq('id', pid).single(),
+                      ]);
+                      if (!fresh || fresh.length === 0 || !prod) continue;
+                      const minCents = Math.min(...fresh.map((v) => Math.round(Number(v.price) * 100)));
+                      const oldCents = Math.round(Number(prod.price) * 100);
+                      if (minCents === oldCents) continue;
+                      const { error } = await admin.from('products').update({ price: minCents / 100 }).eq('id', pid);
+                      if (error) { errors.push(`${productNameById.get(pid)}: ${error.message}`); continue; }
+                      logRows.push({
+                                    batch_id: batchId, kind: 'product', product_id: pid, variant_id: null,
+                                    product_name: productNameById.get(pid) ?? null, variant_label: null,
+                                    old_price: oldCents / 100, new_price: minCents / 100, source: 'sheet', actor: user.id,
+                      });
           }
 
-          return new Response(JSON.stringify({ updated, skipped, errors }), {
-                      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
+          if (logRows.length > 0) {
+                      const { error } = await admin.from('price_change_log').insert(logRows);
+                      if (error) errors.push(`price_change_log: ${error.message}`);
+          }
+
+          if (result.sheetProductIds.length > 0) {
+                      await admin.from('products').update({ last_price_sync: new Date().toISOString() }).in('id', result.sheetProductIds);
+          }
+
+          const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+          await admin.from('price_change_log').delete().lt('created_at', cutoff);
+
+          const response: Record<string, unknown> = { batchId, applied, skipped };
+          if (mode === undefined) {
+                      // Transitional fields kept for the current admin button
+                      response.updated = applied.length;
+                      response.rejected = result.rejected;
+                      response.errors = errors;
+          } else if (errors.length) {
+                      response.errors = errors;
+          }
+          return json(response);
              } catch (error) {
                        console.error('Sync error:', error);
                        return new Response(JSON.stringify({ error: 'Internal error' }), {
