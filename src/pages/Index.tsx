@@ -100,12 +100,12 @@ function TrustBadges() {
     { icon: Heart, text: settings?.trust_badge_3 || "100% artesanal, hecho a mano" },
   ];
   return (
-    <section ref={reveal.ref} data-motion-section className="py-5 md:py-6 px-4 bg-white/60 backdrop-blur-sm border-y border-blush/40">
+    <section ref={reveal.ref} data-motion-section className="py-5 md:py-6 px-4 bg-espresso">
       <div
         className={`container motion-stagger flex flex-col md:flex-row items-center justify-center gap-4 md:gap-0 ${reveal.isVisible ? "reveal is-revealed" : "reveal"}`}
       >
         {badges.map((b, i) => (
-          <div key={i} className="flex items-center gap-3 text-espresso/70 md:px-8">
+          <div key={i} className="flex items-center gap-3 text-cream md:px-8">
             <b.icon size={18} className="text-dusty-pink flex-shrink-0" />
             <span className="text-sm font-body font-semibold">{b.text}</span>
             {i < badges.length - 1 && (
