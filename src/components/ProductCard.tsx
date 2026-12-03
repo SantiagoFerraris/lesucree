@@ -8,6 +8,7 @@ import ProductImage from '@/components/ProductImage';
 import { useCart } from '@/contexts/CartContext';
 import { getProductStatusBehavior } from '@/lib/productStatus';
 import type { Tables } from '@/integrations/supabase/types';
+import { Button } from '@/components/ui/button';
 
 interface Props {
   product: Tables<'products'>;
@@ -91,7 +92,7 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
           productName={product.name}
           priority={priority}
           sizes={compact ? '100vw' : '(min-width: 1232px) 373.34px, (min-width: 1024px) calc((100vw - 112px) / 3), (min-width: 640px) calc((100vw - 88px) / 2), (max-width: 374px) calc(100vw - 48px), calc(100vw - 56px)'}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className="card-product-image w-full h-full object-cover"
         />
         {badgeLabel && (
           <span
@@ -109,6 +110,17 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
             {statusBehavior.publicBadge}
           </span>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!statusBehavior.canAddToCart}
+          onClick={hasVariants || isCustomizable ? undefined : handleAdd}
+          aria-label={`Agregar ${product.name}`}
+          className="card-product-quick-add absolute bottom-3 right-3 rounded-full border-espresso bg-cream text-espresso hover:bg-espresso hover:text-cream active:scale-95"
+        >
+          {added ? <><Check size={14} /> ¡Agregado!</> : <><ShoppingBag size={14} /> Agregar</>}
+        </Button>
       </div>
       <div className="p-6 flex flex-col flex-1">
         <span className="text-xs uppercase tracking-[0.08em] font-semibold text-warm-gray">
@@ -168,7 +180,7 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
             <span className="font-body text-lg font-semibold text-espresso flex items-baseline gap-2">
               {isCustomizable ? null : statusBehavior.showPrice ? (
                 <>
-                  <span className={hasDiscount ? 'font-bold text-dusty-pink' : ''}>{formatPrice(displayPrice)}</span>
+                  <span key={displayPrice} className={`card-product-price ${hasDiscount ? 'font-bold text-dusty-pink' : ''}`}>{formatPrice(displayPrice)}</span>
                   {hasDiscount && (
                     <span className="text-sm text-warm-gray/80 line-through font-medium">{formatPrice(basePrice)}</span>
                   )}

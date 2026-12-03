@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, ShoppingBag } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
@@ -17,6 +17,13 @@ export default function Navbar() {
   const { pathname } = useLocation();
   const { getCartCount, setIsOpen } = useCart();
   const count = getCartCount();
+  const previousCount = useRef(count);
+  const [cartBump, setCartBump] = useState(0);
+
+  useEffect(() => {
+    if (count > previousCount.current) setCartBump(value => value + 1);
+    previousCount.current = count;
+  }, [count]);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 10);
@@ -53,7 +60,7 @@ export default function Navbar() {
               className="relative p-2 text-espresso hover:text-dusty-pink transition-colors focus-visible:ring-2 focus-visible:ring-dusty-pink focus-visible:outline-none rounded"
               aria-label="Carrito de pedidos"
             >
-              <ShoppingBag size={20} />
+              <ShoppingBag key={cartBump} size={20} className={cartBump > 0 ? 'motion-safe:animate-[cartCountBump_400ms_var(--motion-ease)]' : undefined} />
               {count > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 w-4.5 h-4.5 min-w-[18px] rounded-full bg-dusty-pink text-white text-[10px] font-bold flex items-center justify-center leading-none">
                   {count}
@@ -69,7 +76,7 @@ export default function Navbar() {
               className="relative p-2 text-espresso active:scale-95 transition-transform"
               aria-label="Carrito de pedidos"
             >
-              <ShoppingBag size={22} />
+              <ShoppingBag key={cartBump} size={22} className={cartBump > 0 ? 'motion-safe:animate-[cartCountBump_400ms_var(--motion-ease)]' : undefined} />
               {count > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 w-4.5 h-4.5 min-w-[18px] rounded-full bg-dusty-pink text-white text-[10px] font-bold flex items-center justify-center leading-none">
                   {count}

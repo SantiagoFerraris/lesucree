@@ -139,6 +139,56 @@
     box-shadow: 0 8px 30px rgba(62, 39, 35, 0.14);
     transform: translateY(-6px);
   }
+  .card-product .card-product-image {
+    transition: transform var(--motion-reveal) var(--motion-ease);
+  }
+  .card-product .card-product-quick-add {
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: transform var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease);
+  }
+  .card-product:is(:hover, :focus-within) .card-product-quick-add {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  .card-product .card-product-price {
+    animation: cardPriceFade 150ms var(--motion-ease);
+  }
+  @media (hover: hover) {
+    .card-product:hover .card-product-image { transform: scale(1.05); }
+  }
+  @media (hover: none) {
+    .card-product .card-product-image { transform: none; }
+    .card-product .card-product-quick-add {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card-product .card-product-image,
+    .card-product .card-product-quick-add,
+    .card-product .card-product-price {
+      animation: none !important;
+      transition: none !important;
+      transform: none !important;
+    }
+    .card-product .card-product-quick-add {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+}
+
+@keyframes cardPriceFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes cartCountBump {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.2); }
 }
 
 /* Scroll reveal animation */
