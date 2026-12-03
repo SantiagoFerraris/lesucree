@@ -13,7 +13,12 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useDebounce } from '@/hooks/useDebounce';
-import { getCustomerKey, cleanEmail } from '@/lib/customerKey';
+import { groupCustomers, bulkRecipients, possibleDuplicate, resolveCustomerKey } from '@/lib/customerKey';
+import { useCustomerProfiles } from '@/hooks/useCustomerProfiles';
+import { validateArgentineMobile } from '@/lib/phoneValidation';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { fetchAll } from '@/lib/fetchAll';
 
 const PAGE_SIZE = 10;
@@ -48,6 +53,20 @@ const MSG_TEMPLATES = [
 
 export default function AdminClientes() {
   const qc = useQueryClient();
+  const profiles = useCustomerProfiles();
+  const [showInternal, setShowInternal] = useState(false);
+  const [noPhoneOnly, setNoPhoneOnly] = useState(false);
+  const [sortSpent, setSortSpent] = useState('desc');
+  const [phoneEdit, setPhoneEdit] = useState<string | null>(null);
+  const [phoneValue, setPhoneValue] = useState('');
+  const [busyProfile, setBusyProfile] = useState(false);
+  const [mergeKeys, setMergeKeys] = useState<string[]>([]);
+  const [mainKey, setMainKey] = useState('');
+  const [mainName, setMainName] = useState('');
+  const [undoKey, setUndoKey] = useState<string | null>(null);
+  const [dismissedPairs, setDismissedPairs] = useState<string[]>(() => {
+    try { const value = JSON.parse(localStorage.getItem('customer-duplicate-dismissals') || '[]'); return Array.isArray(value) ? value.filter(x => typeof x === 'string') : []; } catch { return []; }
+  });
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [segmentFilter, setSegmentFilter] = useState<Segment>('all');
@@ -70,24 +89,52 @@ export default function AdminClientes() {
   const now = new Date();
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000).toISOString();
 
-  const customers = useMemo(() => {
-    if (!orders) return [];
-    const map: Record<string, { name: string; email: string; phone: string; orders: any[]; totalSpent: number; lastOrder: string; firstOrder: string }> = {};
-    const getKey = getCustomerKey;
-    orders.forEach(o => {
-      const key = getKey(o);
-      if (!map[key]) map[key] = { name: o.customer_name || '', email: cleanEmail(o.customer_email), phone: o.customer_phone || '', orders: [], totalSpent: 0, lastOrder: o.created_at, firstOrder: o.created_at };
-      // Fill missing contact fields from later orders if available
-      if (!map[key].email) map[key].email = cleanEmail(o.customer_email);
-      if (!map[key].phone) map[key].phone = o.customer_phone || '';
-      if (!map[key].name) map[key].name = o.customer_name || '';
-      map[key].orders.push(o);
-      if (o.status !== 'cancelled') map[key].totalSpent += Number(o.total);
-      if (o.created_at > map[key].lastOrder) map[key].lastOrder = o.created_at;
-      if (o.created_at < map[key].firstOrder) map[key].firstOrder = o.created_at;
-    });
-    return Object.values(map).sort((a, b) => b.totalSpent - a.totalSpent);
-  }, [orders]);
+  const allCustomers = useMemo(() => groupCustomers(orders || [], profiles.aliasMap, profiles.profileMap, true), [orders, profiles.aliasMap, profiles.profileMap]);
+  const customers = allCustomers.filter(c => !c.isInternal);
+  const visibleCustomers = showInternal ? allCustomers : customers;
+  const noPhoneCount = visibleCustomers.filter(c => !c.phone).length;
+  const duplicatePairs = useMemo(() => {
+    const pairs: { a: typeof allCustomers[0]; b: typeof allCustomers[0]; id: string }[] = [];
+    for (let i = 0; i < allCustomers.length; i++) for (let j = i + 1; j < allCustomers.length; j++) {
+      const a = allCustomers[i], b = allCustomers[j], id = JSON.stringify([a.key, b.key].sort());
+      if (possibleDuplicate(a, b) && !dismissedPairs.includes(id)) pairs.push({ a, b, id });
+    }
+    return pairs;
+  }, [allCustomers, dismissedPairs]);
+  const openMerge = (keys: string[]) => {
+    const candidates = allCustomers.filter(c => keys.includes(c.key));
+    if (candidates.length < 2) return;
+    setMergeKeys(candidates.map(c => c.key)); setMainKey(candidates[0].key); setMainName(candidates[0].name);
+  };
+  const mergeCustomers = allCustomers.filter(c => mergeKeys.includes(c.key));
+  const saveFlag = async (key: string, changes: { isInternal?: boolean; isWholesale?: boolean }) => {
+    setBusyProfile(true);
+    try { await profiles.saveProfile(key, changes); toast.success('Cliente actualizado'); }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'No pude guardar el cliente.'); }
+    finally { setBusyProfile(false); }
+  };
+  const savePhone = async (customer: typeof allCustomers[0]) => {
+    if (busyProfile) return;
+    const result = validateArgentineMobile(phoneValue);
+    if (!result.valid || !result.normalized) { toast.error(result.reason); return; }
+    const key = resolveCustomerKey(`phone:${result.normalized}`, profiles.aliasMap);
+    const other = allCustomers.find(c => c.key !== customer.key && (c.key === key || c.phone === result.normalized || c.keys.includes(`phone:${result.normalized}`)));
+    if (other) { openMerge([customer.key, other.key]); toast.info('Este teléfono pertenece a otro cliente. Revisá la fusión.'); return; }
+    setBusyProfile(true);
+    try { await profiles.saveProfile(customer.key, { phone: result.normalized }); setPhoneEdit(null); toast.success('Teléfono guardado'); }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'No pude guardar el teléfono.'); }
+    finally { setBusyProfile(false); }
+  };
+  const confirmMerge = async () => {
+    if (busyProfile || mergeCustomers.length < 2) return;
+    const main = mergeCustomers.find(c => c.key === mainKey);
+    if (!main) return;
+    const keys = [...new Set(mergeCustomers.filter(c => c.key !== mainKey).flatMap(c => [c.key, ...c.keys]))].filter(k => k !== mainKey);
+    setBusyProfile(true);
+    try { await profiles.merge(mainKey, keys, mainName.trim() || main.name); setMergeKeys([]); setSelected(new Set()); setPage(0); toast.success('Clientes fusionados'); }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'No pude fusionar los clientes.'); }
+    finally { setBusyProfile(false); }
+  };
 
   const getSegment = (c: typeof customers[0]): string => {
     if (c.orders.length >= 3) return 'loyal';
@@ -106,15 +153,15 @@ export default function AdminClientes() {
     return `Frecuencia: Pide cada ~${avgDays} días`;
   };
 
-  const filtered = customers.filter(c => {
+  const filtered = visibleCustomers.filter(c => {
     const q = debouncedSearch.toLowerCase().trim();
     const matchSearch = !q ||
       (c.name || '').toLowerCase().includes(q) ||
       (c.phone || '').toLowerCase().includes(q) ||
       (c.email || '').toLowerCase().includes(q);
     const matchSegment = segmentFilter === 'all' || getSegment(c) === segmentFilter;
-    return matchSearch && matchSegment;
-  });
+    return matchSearch && matchSegment && (!noPhoneOnly || !c.phone);
+  }).sort((a, b) => sortSpent === 'desc' ? b.totalSpent - a.totalSpent : a.totalSpent - b.totalSpent);
 
   // KPIs
   const totalCustomers = customers.length;
@@ -161,7 +208,7 @@ export default function AdminClientes() {
     onError: () => toast.error('Error al eliminar. Intentá de nuevo.'),
   });
 
-  const clientKey = (c: { email: string; name: string; phone: string }) => c.name || c.phone || c.email;
+  const clientKey = (c: { key: string }) => c.key;
   const handleDeleteClick = (customer: typeof customers[0]) => {
     const key = clientKey(customer);
     setDeleteTarget({ keys: [key], emails: [customer.email], names: [customer.name], orderIds: customer.orders.map(o => o.id) });
@@ -176,16 +223,19 @@ export default function AdminClientes() {
   const allPageSelected = paginated.length > 0 && paginated.every(c => selected.has(clientKey(c)));
 
   const selectedClients = filtered.filter(c => selected.has(clientKey(c)));
+  const { recipients, skipped } = bulkRecipients(selectedClients);
 
   const handleGroupSend = () => {
-    selectedClients.forEach((c, i) => {
+    if (!recipients.length || !groupMessage.trim()) return;
+    let opened = 0;
+    recipients.forEach((c, i) => {
       setTimeout(() => {
-        window.open(buildWhatsAppUrl(c.phone, groupMessage), '_blank');
+        const chat = window.open(buildWhatsAppUrl(c.phone, groupMessage), '_blank');
+        if (chat) { opened++; chat.opener = null; }
+        if (i === recipients.length - 1) toast.success(`WhatsApp abierto para ${opened} clientes ✓`);
       }, i * 1000);
     });
-    toast.success(`WhatsApp abierto para ${selectedClients.length} clientes ✓`);
-    setGroupModal(false);
-    setSelected(new Set());
+    setGroupModal(false); setSelected(new Set());
   };
 
   return (
@@ -232,6 +282,21 @@ export default function AdminClientes() {
         </div>
       </div>
 
+      {profiles.isError && <p role="status" className="mb-3 text-sm text-warm-gray">No pude cargar los perfiles. Muestro los clientes sin fusiones.</p>}
+      {duplicatePairs.length > 0 && <section className="mb-4 border border-border rounded-lg p-3">
+        <h3 className="font-semibold text-espresso">Posibles duplicados ({duplicatePairs.length})</h3>
+        <div className="max-h-48 overflow-y-auto">{duplicatePairs.map(pair => <div key={pair.id} className="flex flex-wrap items-center gap-2 border-b border-border py-2 text-sm">
+          <span className="min-w-0 flex-1 break-words">{pair.a.name} / {pair.b.name}</span>
+          <Button size="sm" variant="outline" onClick={() => openMerge([pair.a.key, pair.b.key])}>Revisar</Button>
+          <Button size="sm" variant="ghost" onClick={() => { const next = [...dismissedPairs, pair.id]; setDismissedPairs(next); try { localStorage.setItem('customer-duplicate-dismissals', JSON.stringify(next)); } catch { toast.error('No pude guardar esta preferencia.'); } }}>No es el mismo</Button>
+        </div>)}</div>
+      </section>}
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        <label className="flex items-center gap-2"><Checkbox checked={showInternal} onCheckedChange={v => { setShowInternal(v === true); setPage(0); setSelected(new Set()); }} />Mostrar internos</label>
+        <Button size="sm" variant={noPhoneOnly ? 'default' : 'outline'} onClick={() => { setNoPhoneOnly(!noPhoneOnly); setPage(0); setSelected(new Set()); }}>Sin teléfono ({noPhoneCount})</Button>
+        <select aria-label="Ordenar por total gastado" className="rounded-lg border border-border bg-background px-3 py-2" value={sortSpent} onChange={e => { setSortSpent(e.target.value); setPage(0); }}><option value="desc">Mayor total gastado</option><option value="asc">Menor total gastado</option></select>
+        {selected.size >= 2 && <Button size="sm" variant="outline" disabled={busyProfile} onClick={() => openMerge([...selected])}>Fusionar ({selected.size})</Button>}
+      </div>
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1">
@@ -273,7 +338,7 @@ export default function AdminClientes() {
               const key = clientKey(c);
               const isExpanded = expanded === key;
               const segment = getSegment(c);
-              const lastOrder = c.orders[0];
+              const lastOrder = c.orders[0] as any;
               const lastProduct = lastOrder ? (lastOrder.items as any[])?.[0]?.productName || '—' : '—';
               return (
                 <div key={key} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -284,6 +349,9 @@ export default function AdminClientes() {
                          <span className="font-semibold text-sm text-espresso">{c.name || c.phone || c.email || 'Sin nombre'}</span>
                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${SEGMENT_STYLES[segment]}`}>{SEGMENT_LABELS[segment]}</span>
                          <span className="text-xs text-warm-gray">{c.email || c.phone || 'Sin contacto'}</span>
+                         {c.isWholesale && <span className="text-xs rounded-full bg-cream px-2 py-0.5 text-espresso">Mayorista</span>}
+                         {c.isInternal && <span className="text-xs text-warm-gray">Interno / prueba</span>}
+                         {!c.phone && <span className="text-xs text-warm-gray">{c.invalidPhone ? 'Teléfono incompleto' : 'Sin teléfono'}</span>}
                          <span className="text-xs px-2 py-0.5 rounded-full bg-cream text-warm-gray font-semibold">
                            {c.orders.length} {c.orders.length === 1 ? 'pedido' : 'pedidos'}
                          </span>
@@ -299,6 +367,15 @@ export default function AdminClientes() {
                         {isExpanded ? <ChevronUp size={16} className="text-warm-gray" /> : <ChevronDown size={16} className="text-warm-gray" />}
                       </div>
                     </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 px-4 pb-3 text-xs text-warm-gray">
+                    <label className="flex items-center gap-2"><Checkbox disabled={busyProfile} checked={c.isInternal} onCheckedChange={v => void saveFlag(c.key, { isInternal: v === true })} />Interno / prueba</label>
+                    <label className="flex items-center gap-2"><Checkbox disabled={busyProfile} checked={c.isWholesale} onCheckedChange={v => void saveFlag(c.key, { isWholesale: v === true })} />Mayorista</label>
+                    {profiles.aliases.some(a => a.canonical_key === c.key && a.kind === 'merge') && <Button variant="link" size="sm" disabled={busyProfile} onClick={() => setUndoKey(c.key)}>Deshacer fusión</Button>}
+                    {!c.phone && (phoneEdit === c.key ? <div className="flex flex-wrap items-center gap-2">
+                      <Input autoFocus aria-label={`Teléfono de ${c.name}`} className="h-8 w-48" value={phoneValue} disabled={busyProfile} onChange={e => setPhoneValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void savePhone(c); } if (e.key === 'Escape') setPhoneEdit(null); }} />
+                      <Button size="sm" variant="outline" disabled={busyProfile} onClick={() => void savePhone(c)}>Guardar</Button><Button size="sm" variant="ghost" onClick={() => setPhoneEdit(null)}>Cancelar</Button>
+                    </div> : <Button variant="link" size="sm" onClick={() => { setPhoneEdit(c.key); setPhoneValue(c.invalidPhone); }}>Agregar teléfono</Button>)}
                   </div>
                   {isExpanded && (
                     <div className="px-4 pb-4 border-t border-gray-50 pt-3">
@@ -340,10 +417,10 @@ export default function AdminClientes() {
                         <p>{getFrequency(c)}</p>
                         <p>Total gastado: <strong className="text-espresso">{formatPrice(c.totalSpent)}</strong></p>
                       </div>
-                      <button onClick={() => setWhatsappModal({ clients: [{ name: c.name, phone: c.phone, email: c.email, lastProduct }] })}
+                      <Button variant="outline" size="sm" disabled={!c.phone} onClick={() => setWhatsappModal({ clients: [{ name: c.name, phone: c.phone, email: c.email, lastProduct }] })}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-warm-gray hover:bg-cream/50 transition-colors">
-                        <MessageCircle size={13} className="text-green-600" /> Enviar mensaje WhatsApp
-                      </button>
+                        <MessageCircle size={13} className="text-green-600" /> {c.phone ? 'Enviar mensaje WhatsApp' : 'Agregar teléfono'}
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -389,11 +466,12 @@ export default function AdminClientes() {
             </div>
             <textarea value={groupMessage} onChange={e => setGroupMessage(e.target.value)} rows={4} placeholder="Escribí tu mensaje..." className="w-full rounded-lg border border-gray-200 p-3 text-sm resize-none mb-3" />
             <div className="mb-3">
-              <p className="text-xs font-semibold text-warm-gray mb-1">Destinatarios ({selectedClients.length}):</p>
+              <p className="text-xs font-semibold text-warm-gray mb-1">Destinatarios ({recipients.length}):</p>
+              {skipped > 0 && <p className="text-xs text-warm-gray">{skipped} sin teléfono, se omiten</p>}
               <div className="space-y-1 max-h-32 overflow-y-auto">
                 {selectedClients.map(c => (
                   <div key={clientKey(c)} className="flex items-center justify-between text-xs">
-                    <span className="text-espresso">{c.name} — {c.phone}</span>
+                    <span className="text-espresso">{c.name} — {c.phone || (c.invalidPhone ? 'Teléfono incompleto' : 'Sin teléfono')}</span>
                     <button onClick={() => toggleSelect(clientKey(c))} className="text-red-400 hover:text-red-600">✕</button>
                   </div>
                 ))}
@@ -402,8 +480,8 @@ export default function AdminClientes() {
             <p className="text-xs text-warm-gray mb-4">⚠️ Cada mensaje se abre como conversación individual en WhatsApp. Vos decidís si lo enviás.</p>
             <div className="flex gap-3">
               <button onClick={() => setGroupModal(false)} className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 text-sm font-semibold text-warm-gray hover:bg-gray-50">Cancelar</button>
-              <button onClick={handleGroupSend} disabled={!groupMessage.trim()} className="flex-1 px-4 py-2.5 rounded-lg bg-[#8B6F4E] text-white text-sm font-semibold hover:bg-[#7A5F3E] disabled:opacity-50">
-                Abrir WhatsApp para {selectedClients.length} {selectedClients.length === 1 ? 'cliente' : 'clientes'}
+              <button onClick={handleGroupSend} disabled={!groupMessage.trim() || !recipients.length} className="flex-1 px-4 py-2.5 rounded-lg bg-[#8B6F4E] text-white text-sm font-semibold hover:bg-[#7A5F3E] disabled:opacity-50">
+                Abrir WhatsApp para {recipients.length} {recipients.length === 1 ? 'cliente' : 'clientes'}
               </button>
             </div>
           </div>
@@ -415,14 +493,24 @@ export default function AdminClientes() {
         <ActionConfirmModal open={true} onClose={() => setWhatsappModal(null)} variant="whatsapp" data={whatsappModal} />
       )}
 
+      <Dialog open={mergeKeys.length > 0} onOpenChange={open => { if (!open && !busyProfile) setMergeKeys([]); }}>
+        <DialogContent className="admin-modal bg-background text-foreground">
+          <DialogTitle>Fusionar clientes</DialogTitle><DialogDescription>Elegí el cliente principal. Los pedidos no se modifican.</DialogDescription>
+          <div className="space-y-2">{mergeCustomers.map(c => <label key={c.key} className="flex items-center gap-2 text-sm"><input type="radio" name="main-customer" checked={mainKey === c.key} disabled={busyProfile} onChange={() => { setMainKey(c.key); setMainName(c.name); }} />{c.name} · {c.orders.length} pedidos · {formatPrice(c.totalSpent)}</label>)}</div>
+          <Input aria-label="Nombre del cliente principal" value={mainName} onChange={e => setMainName(e.target.value)} disabled={busyProfile} />
+          <p className="text-sm">Total combinado: {mergeCustomers.reduce((n, c) => n + c.orders.length, 0)} pedidos · {formatPrice(mergeCustomers.reduce((n, c) => n + c.totalSpent, 0))}</p>
+          <Button onClick={() => void confirmMerge()} disabled={busyProfile || mergeCustomers.length < 2}>{busyProfile ? 'Fusionando…' : 'Fusionar'}</Button>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={!!undoKey} onOpenChange={open => { if (!open && !busyProfile) setUndoKey(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>¿Deshacer fusión?</AlertDialogTitle><AlertDialogDescription>Voy a separar las fusiones de este cliente. Los teléfonos agregados y los pedidos se conservan.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busyProfile}>Cancelar</AlertDialogCancel><Button disabled={busyProfile} onClick={async () => { if (!undoKey) return; setBusyProfile(true); try { await profiles.undoMerge(undoKey); setUndoKey(null); setSelected(new Set()); toast.success('Fusión deshecha'); } catch (error) { toast.error(error instanceof Error ? error.message : 'No pude deshacer la fusión.'); } finally { setBusyProfile(false); } }}>Deshacer fusión</Button></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open) setDeleteTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{deleteTarget && deleteTarget.keys.length === 1 ? '¿Eliminar este cliente?' : `¿Eliminar ${deleteTarget?.keys.length} clientes?`}</AlertDialogTitle>
             <AlertDialogDescription>
               {deleteTarget && deleteTarget.keys.length === 1
-                ? `Se eliminará permanentemente a "${deleteTarget.names[0]}" y sus ${deleteTarget.orderIds.length} pedido(s). Esta acción no se puede deshacer.`
-                : `Se eliminarán permanentemente ${deleteTarget?.keys.length} clientes y sus ${deleteTarget?.orderIds.length ?? 0} pedido(s). Esta acción no se puede deshacer.`}
+                ? `Se eliminará permanentemente a "${deleteTarget.names[0]}" y sus ${deleteTarget.orderIds.length} pedido(s), correspondientes a ${allCustomers.filter(c => deleteTarget.keys.includes(c.key)).reduce((n, c) => n + c.keys.length, 0)} cliente(s) originales. Esta acción no se puede deshacer.`
+                : `Se eliminarán permanentemente ${allCustomers.filter(c => deleteTarget?.keys.includes(c.key)).reduce((n, c) => n + c.keys.length, 0)} clientes originales y sus ${deleteTarget?.orderIds.length ?? 0} pedido(s). Esta acción no se puede deshacer.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

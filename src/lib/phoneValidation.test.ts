@@ -3,6 +3,9 @@ import { validateArgentineMobile } from './phoneValidation';
 import { findSimilarOrder, groupCustomerHistory, repeatHistoryItems, type HistoryOrder } from '@/hooks/useCustomerHistory';
 
 describe('Argentine mobile hints', () => {
+  it.each([['5493454093785', '5493454093785'], ['3416589840', '5493416589840']])('accepts %s with thirteen normalized digits', (input, normalized) => {
+    expect(validateArgentineMobile(input)).toEqual({ valid: true, normalized });
+  });
   it.each(['341 3598778', '+549 341 3598778', "'+5493413598778", '(341) 359-8778'])('accepts %s', input => {
     expect(validateArgentineMobile(input)).toEqual({ valid: true, normalized: '5493413598778' });
   });

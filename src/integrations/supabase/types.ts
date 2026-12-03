@@ -372,6 +372,73 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_aliases: {
+        Row: {
+          alias_key: string
+          canonical_key: string
+          created_at: string | null
+          id: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          alias_key: string
+          canonical_key: string
+          created_at?: string | null
+          id?: string
+          kind: string
+        }
+        Update: {
+          alias_key?: string
+          canonical_key?: string
+          created_at?: string | null
+          id?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_aliases_canonical_key_fkey"
+            columns: ["canonical_key"]
+            isOneToOne: false
+            referencedRelation: "customer_profiles"
+            referencedColumns: ["canonical_key"]
+          },
+        ]
+      }
+      customer_profiles: {
+        Row: {
+          canonical_key: string
+          created_at: string | null
+          customer_type: string
+          display_name: string | null
+          id: string
+          is_internal: boolean
+          notes: string | null
+          phone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          canonical_key: string
+          created_at?: string | null
+          customer_type?: string
+          display_name?: string | null
+          id?: string
+          is_internal?: boolean
+          notes?: string | null
+          phone?: string | null
+        }
+        Update: {
+          canonical_key?: string
+          created_at?: string | null
+          customer_type?: string
+          display_name?: string | null
+          id?: string
+          is_internal?: boolean
+          notes?: string | null
+          phone?: string | null
+        }
+        Relationships: []
+      }
       faqs: {
         Row: {
           answer: string
@@ -1075,6 +1142,10 @@ export type Database = {
         | { Args: { _role: string; _user_id: string }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_date_full: { Args: { _date: string }; Returns: boolean }
+      merge_customer_profiles: {
+        Args: { main_key: string; main_name?: string; source_keys: string[] }
+        Returns: undefined
+      }
       obtener_deuda_pedido: {
         Args: { pedido_id_param: string }
         Returns: {
@@ -1088,6 +1159,17 @@ export type Database = {
         Args: { _coupon_id: string; _customer_id: string; _order_id: string }
         Returns: boolean
       }
+      save_customer_profile: {
+        Args: {
+          internal_flag?: boolean
+          mobile_phone?: string
+          profile_key: string
+          profile_name?: string
+          wholesale_flag?: boolean
+        }
+        Returns: undefined
+      }
+      undo_customer_merge: { Args: { profile_key: string }; Returns: undefined }
     }
     Enums: {
       app_role: "admin" | "user"

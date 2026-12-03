@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp, MessageCircle, UserCheck, AlertTriangle, Star, X } from 'lucide-react';
 import { buildWhatsAppUrl } from '@/lib/insightEngine';
 import type { RetentionInsight } from '@/lib/insightEngine';
+import { validateArgentineMobile } from '@/lib/phoneValidation';
+import { Button } from '@/components/ui/button';
 import { formatPrice } from '@/lib/formatPrice';
 
 interface Props {
@@ -89,7 +91,7 @@ export default function RetentionLayer({ insights }: Props) {
                         )}
 
                         <div className="flex items-center gap-2 mt-2">
-                          <a
+                          {validateArgentineMobile(insight.clientPhone).valid ? <a
                             href={buildWhatsAppUrl(insight.clientPhone, insight.whatsappMessage)}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -98,7 +100,7 @@ export default function RetentionLayer({ insights }: Props) {
                           >
                             <MessageCircle size={12} />
                             Enviar WhatsApp
-                          </a>
+                          </a> : <Button size="sm" variant="outline" disabled><MessageCircle size={12} />Agregar teléfono</Button>}
                           <span className="text-[10px] text-warm-gray">
                             {formatPrice(insight.totalSpent)} gastado
                           </span>

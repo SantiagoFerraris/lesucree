@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DollarSign, ShoppingBag, Clock, MessageSquare, AlertTriangle, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useCustomerProfiles } from '@/hooks/useCustomerProfiles';
 import { supabase } from '@/integrations/supabase/client';
 import { useAdminAuth } from '@/contexts/AdminAuthContext';
 import { formatPrice } from '@/lib/formatPrice';
@@ -57,6 +58,7 @@ function KpiCard({ icon: Icon, label, value, loading, badge, onClick, borderLeft
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const { aliasMap, profileMap } = useCustomerProfiles();
   const qc = useQueryClient();
   const { isAuthenticated } = useAdminAuth();
   const { data: clientErrors = [], isLoading: errorsLoading, isError: errorsFailed } = useQuery({
@@ -236,17 +238,17 @@ export default function AdminDashboard() {
 
   // Urgent alerts recalculate on every load
   const urgentAlerts = orders && unreadMessages
-    ? generateUrgentAlerts(orders, unreadMessages, today)
+    ? generateUrgentAlerts(orders, unreadMessages, today, aliasMap, profileMap)
     : [];
 
   // Generate daily summary
   const refreshSummary = useCallback(() => {
     if (!orders) return;
     setSummaryLoading(true);
-    const s = generateDailySummary(orders, products || [], new Date());
+    const s = generateDailySummary(orders, products || [], new Date(), aliasMap, profileMap);
     setSummary(s);
     setSummaryLoading(false);
-  }, [orders, products]);
+  }, [orders, products, aliasMap, profileMap]);
 
   useEffect(() => {
     if (orders && !summary) refreshSummary();
@@ -257,7 +259,7 @@ export default function AdminDashboard() {
     if (!orders || !products) return;
     setAnalysisRunning(true);
     setTimeout(() => {
-      const baseInsights = generateInsights(orders, products, unreadMessages || [], new Date());
+      const baseInsights = generateInsights(orders, products, unreadMessages || [], new Date(), aliasMap, profileMap);
       const seasonalInsights = generateSeasonAlerts(new Date());
       const newInsights = [...baseInsights, ...seasonalInsights];
       // Restore dismissed state from localStorage
@@ -269,12 +271,14 @@ export default function AdminDashboard() {
       }));
       setInsights(filtered);
       // Generate retention insights
-      const retention = generateRetentionInsights(orders, products, new Date());
+      const retention = generateRetentionInsights(orders, products, new Date(), aliasMap, profileMap);
       setRetentionInsights(retention);
       setAnalysisRunning(false);
       setHasAnalyzed(true);
     }, 500);
-  }, [orders, products, unreadMessages]);
+  }, [orders, products, unreadMessages, aliasMap, profileMap]);
+
+  useEffect(() => { setHasAnalyzed(false); setSummary(null); }, [aliasMap, profileMap]);
 
   // Auto-run on first load
   useEffect(() => {

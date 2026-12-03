@@ -5,6 +5,7 @@ import { getTodayArgentina } from '@/lib/argentinaTimezone';
 const BACKUP_TABLES = [
   'orders', 'order_payments', 'products', 'product_variants', 'coupons',
   'coupon_usage', 'contact_messages', 'zumbita_discount_requests', 'site_settings',
+  'customer_profiles', 'customer_aliases',
 ] as const;
 
 export async function backupExport(onProgress: (completed: number, total: number) => void) {

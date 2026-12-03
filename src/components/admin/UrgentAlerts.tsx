@@ -4,6 +4,8 @@ import { X, MessageCircle, CheckCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { buildWhatsAppUrl } from '@/lib/insightEngine';
+import { customerOrderPhone } from '@/lib/customerKey';
+import { useCustomerProfiles } from '@/hooks/useCustomerProfiles';
 import { formatPrice } from '@/lib/formatPrice';
 import type { UrgentAlert } from '@/lib/insightEngine';
 import ActionConfirmModal from './ActionConfirmModal';
@@ -96,6 +98,7 @@ function CancelConfirmDialog({ open, order, onClose, onConfirm, loading }: Cance
 
 export default function UrgentAlertsLayer({ alerts, onRefresh, onLogAction }: Props) {
   const navigate = useNavigate();
+  const { aliasMap, profileMap } = useCustomerProfiles();
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [modal, setModal] = useState<{ variant: any; data: any } | null>(null);
@@ -134,7 +137,7 @@ export default function UrgentAlertsLayer({ alerts, onRefresh, onLogAction }: Pr
   };
 
   const handleWhatsApp = (alert: UrgentAlert) => {
-    const phone = alert.order?.customer_phone;
+    const phone = alert.order ? customerOrderPhone(alert.order, aliasMap, profileMap) : '';
     if (!phone) return;
     const message = buildContextualWhatsAppMessage(alert);
     const url = buildWhatsAppUrl(phone, message);
@@ -197,10 +200,11 @@ export default function UrgentAlertsLayer({ alerts, onRefresh, onLogAction }: Pr
                           {/* Primary: WhatsApp contact */}
                           <button
                             onClick={() => handleWhatsApp(alert)}
+                            disabled={!alert.order || !customerOrderPhone(alert.order, aliasMap, profileMap)}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#25D366] text-white text-xs font-semibold hover:bg-[#20BD5A] transition-colors"
                           >
                             <MessageCircle size={12} />
-                            Contactar
+                            {alert.order && customerOrderPhone(alert.order, aliasMap, profileMap) ? 'Contactar' : 'Agregar teléfono'}
                           </button>
 
                           {/* Secondary: context-specific action */}

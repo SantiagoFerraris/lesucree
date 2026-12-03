@@ -3,6 +3,7 @@ import { X, Loader2, Copy, Download, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { buildWhatsAppUrl, generateProductionList } from '@/lib/insightEngine';
+import { bulkRecipients } from '@/lib/customerKey';
 import { formatPrice } from '@/lib/formatPrice';
 
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -44,24 +45,28 @@ function WhatsAppVariant({ data, onClose, onActionComplete, loading, setLoading 
   };
 
   const clients = data?.clients || [{ name: data?.name, phone: data?.phone, email: data?.email, lastProduct: data?.lastProduct || data?.product }];
+  const { recipients, skipped } = bulkRecipients<any>(clients);
   const template = data?.template || 'reactivation';
   const [message, setMessage] = useState(() => templates[template]?.(clients[0]) || templates.reactivation(clients[0]));
 
   const handleSend = () => {
+    if (!recipients.length) return;
     setLoading(true);
     setTimeout(() => {
-      clients.forEach((c: any, i: number) => {
+      let opened = 0;
+      recipients.forEach((c: any, i: number) => {
         setTimeout(() => {
-          window.open(buildWhatsAppUrl(c.phone, message.replace(c.name === clients[0].name ? '' : clients[0].name, c.name)), '_blank');
+          const chat = window.open(buildWhatsAppUrl(c.phone, message.replace(c.name === clients[0].name ? '' : clients[0].name, c.name)), '_blank');
+          if (chat) { opened++; chat.opener = null; }
+          if (i === recipients.length - 1) toast.success(`WhatsApp abierto para ${opened} clientes ✓`, { duration: 4000 });
         }, i * 1000);
       });
       onActionComplete?.({
         action_type: 'whatsapp_sent',
-        description: `Mensaje de ${template === 'thank_you' ? 'agradecimiento' : template === 'reactivation' ? 'reactivación' : 'contacto'} abierto en WhatsApp para ${clients.map((c: any) => c.name).join(', ')}`,
+        description: `Mensaje de ${template === 'thank_you' ? 'agradecimiento' : template === 'reactivation' ? 'reactivación' : 'contacto'} abierto en WhatsApp para ${recipients.map((c: any) => c.name).join(', ')}`,
         related_entity_type: 'customer',
-        metadata: { message, clients: clients.map((c: any) => c.name), template },
+        metadata: { message, clients: recipients.map((c: any) => c.name), template },
       });
-      toast.success(`WhatsApp abierto para ${clients[0].name} ✓`, { duration: 4000 });
       setLoading(false);
       onClose();
     }, 1000);
@@ -75,6 +80,7 @@ function WhatsAppVariant({ data, onClose, onActionComplete, loading, setLoading 
       </div>
       <p className="text-xs text-warm-gray mb-1">📝 Preview:</p>
       <textarea value={message} onChange={e => setMessage(e.target.value)} rows={6} className="w-full rounded-lg border border-gray-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-dusty-pink/30 resize-none" />
+      {skipped > 0 && <p className="text-xs text-warm-gray mt-3">{skipped} sin teléfono, se omiten</p>}
       {clients.length > 1 && (
         <div className="mt-3 space-y-1">
           <p className="text-xs text-warm-gray font-semibold">Destinatarios:</p>
@@ -89,9 +95,9 @@ function WhatsAppVariant({ data, onClose, onActionComplete, loading, setLoading 
       {clients[0]?.phone && <p className="text-xs text-warm-gray mt-1">Tel: {clients[0].phone}</p>}
       <div className="flex gap-3 mt-5">
         <button onClick={onClose} className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 text-sm font-semibold text-warm-gray hover:bg-gray-50">Cancelar</button>
-        <button onClick={handleSend} disabled={loading} className="flex-1 px-4 py-2.5 rounded-lg bg-[#8B6F4E] text-white text-sm font-semibold hover:bg-[#7A5F3E] disabled:opacity-50 flex items-center justify-center gap-2">
+        <button onClick={handleSend} disabled={loading || !recipients.length} className="flex-1 px-4 py-2.5 rounded-lg bg-[#8B6F4E] text-white text-sm font-semibold hover:bg-[#7A5F3E] disabled:opacity-50 flex items-center justify-center gap-2">
           {loading ? <Loader2 size={14} className="animate-spin" /> : null}
-          {loading ? 'Abriendo...' : `Abrir WhatsApp${clients.length > 1 ? ` para ${clients.length} clientes` : ' con este mensaje'}`}
+          {loading ? 'Abriendo...' : !recipients.length ? 'Agregar teléfono' : `Abrir WhatsApp${recipients.length > 1 ? ` para ${recipients.length} clientes` : ' con este mensaje'}`}
         </button>
       </div>
     </>

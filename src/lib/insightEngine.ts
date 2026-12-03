@@ -1,5 +1,5 @@
 import { formatPrice } from '@/lib/formatPrice';
-import { getCustomerKey, cleanEmail } from '@/lib/customerKey';
+import { getCustomerKey, cleanEmail, resolveCustomerKey, customerPhone, customerOrderPhone, type AliasMap, type ProfileMap } from '@/lib/customerKey';
 
 export interface SmartInsight {
   id: string;
@@ -37,7 +37,7 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
 }
 
 // ==================== LAYER 1: URGENT ALERTS ====================
-export function generateUrgentAlerts(orders: any[], messages: any[], now: Date): UrgentAlert[] {
+export function generateUrgentAlerts(orders: any[], messages: any[], now: Date, aliasMap: AliasMap = {}, profileMap: ProfileMap = {}): UrgentAlert[] {
   const alerts: UrgentAlert[] = [];
   const todayStr = now.toISOString().split('T')[0];
   const tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate() + 1);
@@ -57,7 +57,7 @@ export function generateUrgentAlerts(orders: any[], messages: any[], now: Date):
       text: `${o.customer_name} — ${product}: retiro vencido hace ${daysOverdue} ${daysOverdue === 1 ? 'día' : 'días'}`,
       order: o,
       actions: [
-        { label: 'Contactar', type: 'whatsapp', data: { phone: o.customer_phone, name: o.customer_name, product, template: 'reminder' } },
+        { label: 'Contactar', type: 'whatsapp', data: { phone: customerOrderPhone(o, aliasMap, profileMap), name: o.customer_name, product, template: 'reminder' } },
         { label: 'Marcar retirado', type: 'mark_picked_up', data: { orderId: o.id } },
         { label: 'Cancelar pedido', type: 'cancel_order', data: { orderId: o.id, name: o.customer_name } },
       ],
@@ -76,7 +76,7 @@ export function generateUrgentAlerts(orders: any[], messages: any[], now: Date):
       order: o,
       actions: [
         { label: 'Confirmar pedido', type: 'confirm_order', data: { orderId: o.id } },
-        { label: 'Contactar', type: 'whatsapp', data: { phone: o.customer_phone, name: o.customer_name, product, template: 'confirm' } },
+        { label: 'Contactar', type: 'whatsapp', data: { phone: customerOrderPhone(o, aliasMap, profileMap), name: o.customer_name, product, template: 'confirm' } },
       ],
     });
   });
@@ -98,7 +98,7 @@ export function generateUrgentAlerts(orders: any[], messages: any[], now: Date):
       text: `${o.customer_name} retira ${pickupDay} (${o.preferred_time}) y todavía no pagó seña (${product} — ${formatPrice(o.total)})`,
       order: o,
       actions: [
-        { label: 'Recordar pago', type: 'whatsapp', data: { phone: o.customer_phone, name: o.customer_name, product, amount: o.total, desiredDate: o.desired_date, preferredTime: o.preferred_time, template: 'payment_reminder' } },
+        { label: 'Recordar pago', type: 'whatsapp', data: { phone: customerOrderPhone(o, aliasMap, profileMap), name: o.customer_name, product, amount: o.total, desiredDate: o.desired_date, preferredTime: o.preferred_time, template: 'payment_reminder' } },
       ],
     });
   });
@@ -122,12 +122,12 @@ export function generateUrgentAlerts(orders: any[], messages: any[], now: Date):
 }
 
 // ==================== HELPER: Early stage detection ====================
-function isEarlyStage(orders: any[], now: Date): boolean {
-  const nonCancelled = orders.filter(o => o.status !== 'cancelled');
+function isEarlyStage(orders: any[], now: Date, aliasMap: AliasMap = {}, profileMap: ProfileMap = {}): boolean {
+  const nonCancelled = orders.filter(o => o.status !== 'cancelled' && !profileMap[resolveCustomerKey(getCustomerKey(o), aliasMap)]?.is_internal);
   if (nonCancelled.length === 0) return true;
 
   // Fewer than 10 unique clients
-  const uniqueClients = new Set(nonCancelled.map(o => getCustomerKey(o)));
+  const uniqueClients = new Set(nonCancelled.map(o => resolveCustomerKey(getCustomerKey(o), aliasMap)));
   if (uniqueClients.size < 10) return true;
 
   // Fewer than 2 weeks of order data
@@ -141,7 +141,7 @@ function isEarlyStage(orders: any[], now: Date): boolean {
 }
 
 // ==================== LAYER 2: DAILY SUMMARY ====================
-export function generateDailySummary(orders: any[], products: any[], now: Date): DailySummaryData {
+export function generateDailySummary(orders: any[], products: any[], now: Date, aliasMap: AliasMap = {}, profileMap: ProfileMap = {}): DailySummaryData {
   const todayStr = now.toISOString().split('T')[0];
   const hour = now.getHours();
   const greeting = hour >= 6 && hour < 12 ? 'Buenos días ☀️' : hour >= 12 && hour < 19 ? 'Buenas tardes 🌤️' : 'Buenas noches 🌙';
@@ -150,7 +150,7 @@ export function generateDailySummary(orders: any[], products: any[], now: Date):
     return { greeting, paragraph: `${greeting} ¡Bienvenido! Todavía no tenés pedidos. Cuando llegue el primero, acá vas a ver tu resumen diario.`, updatedAt: now };
   }
 
-  const earlyStage = isEarlyStage(orders, now);
+  const earlyStage = isEarlyStage(orders, now, aliasMap, profileMap);
   const phrases: string[] = [greeting];
 
   // Phrase 2: Today's pickups
@@ -232,10 +232,10 @@ export function generateDailySummary(orders: any[], products: any[], now: Date):
       phrases.push(`Ojo: ${unpaidSoon[0].customer_name} retira pronto y no pagó la seña.`);
     } else {
       const weekCustomers: Record<string, number> = {};
-      weekOrders.forEach(o => { const k = getCustomerKey(o); weekCustomers[k] = (weekCustomers[k] || 0) + 1; });
+      weekOrders.filter(o => !profileMap[resolveCustomerKey(getCustomerKey(o), aliasMap)]?.is_internal).forEach(o => { const k = resolveCustomerKey(getCustomerKey(o), aliasMap); weekCustomers[k] = (weekCustomers[k] || 0) + 1; });
       const repeater = Object.entries(weekCustomers).find(([, count]) => count > 1);
       if (repeater) {
-        const name = weekOrders.find(o => getCustomerKey(o) === repeater[0])?.customer_name;
+        const name = weekOrders.find(o => resolveCustomerKey(getCustomerKey(o), aliasMap) === repeater[0])?.customer_name;
         if (name) phrases.push(`¡${name} volvió a pedir esta semana! Cliente fiel 🤎`);
       } else if (earlyStage) {
         // Early stage: motivational instead of alarming
@@ -382,12 +382,12 @@ export function generateSeasonAlerts(today: Date): SmartInsight[] {
 }
 
 // ==================== LAYER 3: INSIGHTS ====================
-export function generateInsights(orders: any[], products: any[], messages: any[], now: Date): SmartInsight[] {
+export function generateInsights(orders: any[], products: any[], messages: any[], now: Date, aliasMap: AliasMap = {}, profileMap: ProfileMap = {}): SmartInsight[] {
   const insights: SmartInsight[] = [];
   const todayStr = now.toISOString().split('T')[0];
   const sixtyDaysAgo = new Date(now.getTime() - 60 * 86400000).toISOString();
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000).toISOString();
-  const earlyStage = isEarlyStage(orders, now);
+  const earlyStage = isEarlyStage(orders, now, aliasMap, profileMap);
 
   // 🔴 HIGH: Products with no sales in 60 days (smarter version)
   const recentOrders = orders.filter(o => o.created_at >= sixtyDaysAgo && o.status !== 'cancelled');
@@ -455,15 +455,16 @@ export function generateInsights(orders: any[], products: any[], messages: any[]
 
   // 🔴 HIGH: Recoverable inactive clients
   const customerMap: Record<string, { name: string; email: string; phone: string; orders: any[]; lastOrderDate: string }> = {};
-  orders.filter(o => o.status !== 'cancelled').forEach(o => {
-    const k = getCustomerKey(o);
-    if (!customerMap[k]) customerMap[k] = { name: o.customer_name || '', email: cleanEmail(o.customer_email), phone: o.customer_phone || '', orders: [], lastOrderDate: '' };
+  orders.filter(o => o.status !== 'cancelled' && !profileMap[resolveCustomerKey(getCustomerKey(o), aliasMap)]?.is_internal).forEach(o => {
+    const k = resolveCustomerKey(getCustomerKey(o), aliasMap);
+    if (!customerMap[k]) customerMap[k] = { name: profileMap[k]?.display_name || o.customer_name || '', email: cleanEmail(o.customer_email), phone: customerPhone(o.customer_phone), orders: [], lastOrderDate: '' };
     if (!customerMap[k].name) customerMap[k].name = o.customer_name || '';
     if (!customerMap[k].email) customerMap[k].email = cleanEmail(o.customer_email);
-    if (!customerMap[k].phone) customerMap[k].phone = o.customer_phone || '';
+    if (!customerMap[k].phone) customerMap[k].phone = customerPhone(o.customer_phone);
     customerMap[k].orders.push(o);
     if (!customerMap[k].lastOrderDate || o.created_at > customerMap[k].lastOrderDate) customerMap[k].lastOrderDate = o.created_at;
   });
+  for (const [key, client] of Object.entries(customerMap)) client.phone = customerPhone(client.phone, profileMap[key]?.phone);
   const inactiveClients = Object.values(customerMap).filter(c => c.orders.length >= 1 && c.lastOrderDate < thirtyDaysAgo);
   if (inactiveClients.length > 0 && !earlyStage) {
     const sorted = inactiveClients.sort((a, b) => b.lastOrderDate.localeCompare(a.lastOrderDate));
@@ -694,27 +695,29 @@ export interface RetentionInsight {
   whatsappMessage: string;
 }
 
-export function generateRetentionInsights(orders: any[], products: any[], today: Date): RetentionInsight[] {
+export function generateRetentionInsights(orders: any[], products: any[], today: Date, aliasMap: AliasMap = {}, profileMap: ProfileMap = {}): RetentionInsight[] {
   const insights: RetentionInsight[] = [];
   const thirtyDaysAgo = today.getTime() - 30 * 86400000;
   const sevenDaysAgo = today.getTime() - 7 * 86400000;
 
   // Build client map
   const clientMap: Record<string, { name: string; phone: string; email: string; orders: any[]; lastOrderDate: number; firstOrderDate: number; totalSpent: number }> = {};
-  orders.filter(o => o.status !== 'cancelled').forEach(o => {
-    const key = getCustomerKey(o);
+  orders.filter(o => o.status !== 'cancelled' && !profileMap[resolveCustomerKey(getCustomerKey(o), aliasMap)]?.is_internal).forEach(o => {
+    const key = resolveCustomerKey(getCustomerKey(o), aliasMap);
     const ts = new Date(o.created_at).getTime();
     if (!clientMap[key]) {
-      clientMap[key] = { name: o.customer_name || '', phone: o.customer_phone || '', email: cleanEmail(o.customer_email), orders: [], lastOrderDate: ts, firstOrderDate: ts, totalSpent: 0 };
+      clientMap[key] = { name: profileMap[key]?.display_name || o.customer_name || '', phone: customerPhone(o.customer_phone), email: cleanEmail(o.customer_email), orders: [], lastOrderDate: ts, firstOrderDate: ts, totalSpent: 0 };
     }
     if (!clientMap[key].name) clientMap[key].name = o.customer_name || '';
-    if (!clientMap[key].phone) clientMap[key].phone = o.customer_phone || '';
+    if (!clientMap[key].phone) clientMap[key].phone = customerPhone(o.customer_phone);
     if (!clientMap[key].email) clientMap[key].email = cleanEmail(o.customer_email);
     clientMap[key].orders.push(o);
     clientMap[key].totalSpent += Number(o.total);
     if (ts > clientMap[key].lastOrderDate) clientMap[key].lastOrderDate = ts;
     if (ts < clientMap[key].firstOrderDate) clientMap[key].firstOrderDate = ts;
   });
+
+  for (const [key, client] of Object.entries(clientMap)) client.phone = customerPhone(client.phone, profileMap[key]?.phone);
 
   // Find a featured product name for suggestion messages
   const featuredProduct = products.find(p => p.featured && p.active)?.name || products.find(p => p.active)?.name || 'nuestras novedades';

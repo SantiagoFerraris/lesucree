@@ -36,3 +36,10 @@
 - [x] Remove user creation from the legacy administrator migration; assign roles only to an existing user.
 - [x] Audit all tracked files for literal credentials and confirm server-only secret handling; extended to hidden/untracked project files.
 - [x] Document manual administrator provisioning and run regression checks; 43 tests passed.
+
+# Customer profiles and production
+
+- [x] Restore only the approved migration CLI dependencies.
+- [x] Add admin-only customer profiles/aliases and atomic merge/phone operations; never change orders.
+- [x] Add customer merge, flags, phone recovery, validated WhatsApp and backup integration; run tests and signed-in verification.
+- [x] Add the read-only production page, route, sidebar entry and approved test file; verify desktop, mobile and print. Live orders are all retired; populated checks use read-only browser fixtures.

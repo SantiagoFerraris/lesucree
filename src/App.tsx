@@ -27,6 +27,7 @@ const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AdminProductos = lazy(() => import("./pages/AdminProductos"));
 const AdminMensajes = lazy(() => import("./pages/AdminMensajes"));
 const AdminPedidos = lazy(() => import("./pages/AdminPedidos"));
+const AdminProduccion = lazy(() => import("./pages/AdminProduccion"));
 const AdminAnalytics = lazy(() => import("./pages/AdminAnalytics"));
 const AdminClientes = lazy(() => import("./pages/AdminClientes"));
 const AdminConfiguracion = lazy(() => import("./pages/AdminConfiguracion"));
@@ -98,6 +99,7 @@ const App = () => (
                   <Route path="promociones" element={<AdminSuspense><AdminPromociones /></AdminSuspense>} />
                   <Route path="mensajes" element={<AdminSuspense><AdminMensajes /></AdminSuspense>} />
                   <Route path="pedidos" element={<AdminSuspense><AdminPedidos /></AdminSuspense>} />
+                  <Route path="produccion" element={<AdminSuspense><AdminProduccion /></AdminSuspense>} />
                   <Route path="estadisticas" element={<AdminSuspense><AdminAnalytics /></AdminSuspense>} />
                   <Route path="exportar-productos" element={<AdminSuspense><AdminExportarProductos /></AdminSuspense>} />
                   <Route path="clientes" element={<AdminSuspense><AdminClientes /></AdminSuspense>} />

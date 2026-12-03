@@ -15,6 +15,13 @@
       "when": 1796176668096,
       "tag": "0001_price_change_log_labels_note",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796255559861,
+      "tag": "0002_customer_profiles_and_aliases",
+      "breakpoints": true
     }
   ]
 }

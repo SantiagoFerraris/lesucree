@@ -10,3 +10,6 @@
 - Keep price-history actions in their dedicated dialog and derive reversals from server logs with compare-and-set writes; this prevents client prices or later edits from being restored accidentally.
 - Keep personal-coupon contact matching in a server helper with regression tests; contact matching must not be treated as verified contact ownership.
 - Never create authentication users or credentials in seeds or migrations; assign protected roles only to existing manually provisioned accounts, preventing seeded credential exposure.
+- Keep migration CLI dependencies development-only and introduce no ORM models; the Cloud migration tool requires its own driver without changing application queries.
+- Resolve customer aliases through the shared key helper and mutate only profiles/aliases through serialized admin RPCs; one-level merges and validated phone fallback must never rewrite orders.
+- Keep production aggregation and print styling within the read-only production page, with in-memory test fixtures beside it; fulfillment and legacy statuses both determine bake eligibility.
