@@ -16,6 +16,7 @@ import { formatPrice } from "@/lib/formatPrice";
 import ProductImage from "@/components/ProductImage";
 import { useCart } from "@/contexts/CartContext";
 import { useHeroImageUrl, useSiteSettings } from "@/hooks/useSiteSettings";
+import HeroSlider from "@/components/HeroSlider";
 import ProductDetailModal from "@/components/ProductDetailModal";
 const ProductCarousel = lazy(() => import("@/components/ProductCarousel"));
 const InstagramCarousel = lazy(() => import("@/components/InstagramCarousel"));
@@ -54,23 +55,13 @@ function HeroSection() {
       data-motion-hero
       className="relative min-h-[70vh] flex items-center"
       style={{
-        backgroundImage: bgImage ? `url(${bgImage})` : 'none',
         backgroundColor: '#fdf6f0',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
-        willChange: 'background-image',
       }}
     >
 
-      {/* Gradient overlay */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            "linear-gradient(105deg, rgba(253,246,240,0.92) 0%, rgba(253,246,240,0.80) 45%, rgba(253,246,240,0.35) 75%, transparent 100%)",
-        }}
-      />
-
+      <HeroSlider rawSlides={settings?.hero_slides} fallbackImage={bgImage}>
       <div className="container relative z-10 py-24 md:py-32 px-4">
         <div className="max-w-xl">
           <h1 className="text-espresso">
@@ -94,6 +85,7 @@ function HeroSection() {
           </div>
         </div>
       </div>
+      </HeroSlider>
     </section>
   );
 }
