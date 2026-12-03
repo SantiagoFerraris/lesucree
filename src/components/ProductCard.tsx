@@ -48,7 +48,7 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
 
   return (
     <div
-      className="card-product flex flex-col animate-fade-in-up"
+      className="card-product h-full flex flex-col animate-fade-in-up"
       style={{ animationDelay }}
     >
       <div className="aspect-[4/3] overflow-hidden relative">
@@ -70,7 +70,7 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
         )}
         {statusBehavior.publicBadge && (
           <span
-            className="absolute top-3 right-3 inline-flex items-center px-2.5 py-1 rounded-full bg-cream text-espresso text-[10px] font-semibold tracking-[0.1em] uppercase shadow-sm"
+            className={`absolute top-3 right-3 inline-flex items-center px-2.5 py-1 rounded-full ${statusBehavior.publicBadge === 'Agotado' ? 'bg-espresso text-cream' : 'bg-cream text-espresso'} text-[10px] font-semibold tracking-[0.1em] uppercase shadow-sm`}
             aria-label={statusBehavior.publicBadge}
           >
             {statusBehavior.publicBadge}
@@ -87,7 +87,7 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
           const msg = raw?.trim();
           if (!msg) return null;
           return (
-            <span className="inline-flex items-center self-start gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blush/60 text-rose border border-blush max-w-full min-w-0">
+            <span className="inline-flex items-center self-start gap-1.5 mt-1.5 px-3 py-1 rounded-full text-xs font-bold normal-case tracking-normal bg-gold-accent/20 text-espresso border border-gold-accent/50 max-w-full min-w-0">
               <span className="w-[5px] h-[5px] rounded-full bg-gold-accent shrink-0" aria-hidden="true" />
               <span className="truncate">{msg}</span>
             </span>

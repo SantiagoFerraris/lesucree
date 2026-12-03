@@ -303,7 +303,7 @@ export default function Catalogo() {
                       openProduct(p);
                     }
                   }}
-                  className="cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-dusty-pink focus-visible:ring-offset-2 focus-visible:outline-none"
+                  className="h-full cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-dusty-pink focus-visible:ring-offset-2 focus-visible:outline-none"
                 >
                   <ProductCard product={p} priority={i < 4} index={reveal.isVisible ? i : -1} variants={getVariants(p.id)} categories={dbCategories} activePromotions={promosMap} />
                 </div>
