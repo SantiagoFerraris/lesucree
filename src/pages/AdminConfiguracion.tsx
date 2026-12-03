@@ -7,6 +7,7 @@ import { getTodayArgentina, toArgentinaDate } from '@/lib/argentinaTimezone';
 import { backupExport, downloadBackup } from '@/lib/backupExport';
 import { useAdminAuth } from '@/contexts/AdminAuthContext';
 import { Button } from '@/components/ui/button';
+import HeroSlidesEditor from '@/components/admin/HeroSlidesEditor';
 import pistachoImg from '@/assets/torta_2_pistacho_chocolate_blanco.jpg';
 import pavlovaImg from '@/assets/torta_3_pavlova.jpg';
 import petitFoursImg from '@/assets/torta_4_petit_fours.jpg';
@@ -727,6 +728,7 @@ export default function AdminConfiguracion() {
             </label>
             <p className="text-xs text-warm-gray">Recomendado: foto horizontal, mínimo 1920x800px. JPG o PNG.</p>
           </div>
+          <HeroSlidesEditor settings={settings} heroImageUrl={heroImageUrl} />
 
           {/* Historia image */}
           <h3 className="text-sm font-semibold text-espresso uppercase tracking-wider pt-4">Imagen de Historia</h3>

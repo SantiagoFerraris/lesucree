@@ -2,14 +2,41 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { getTodayArgentina } from '@/lib/argentinaTimezone';
 
-interface Slide {
+export interface Slide {
   image_url: string;
   title: string;
   subtitle: string;
   text: string;
   cta_label: string;
   cta_href: string;
+  image_alt?: string;
+  focus?: 'left' | 'center' | 'right';
+  active_from?: string;
+  active_to?: string;
+}
+
+export function safeHeroHref(value: unknown): string {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !/[\s\\\u0000-\u001f]/.test(value) ? value : '';
+}
+
+export function validHeroDate(value: unknown): boolean {
+  if (value === undefined || value === '') return true;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function heroSlideStatus(slide: Slide, today = getTodayArgentina()): 'Activo' | 'Programado' | 'Fuera de fecha' {
+  if (!validHeroDate(slide.active_from) || !validHeroDate(slide.active_to) || (slide.active_from && slide.active_to && slide.active_from > slide.active_to)) return 'Fuera de fecha';
+  if (slide.active_from && today < slide.active_from) return 'Programado';
+  if (slide.active_to && today > slide.active_to) return 'Fuera de fecha';
+  return 'Activo';
+}
+
+export function activeHeroSlides(slides: Slide[], today = getTodayArgentina()): Slide[] {
+  return slides.filter(slide => heroSlideStatus(slide, today) === 'Activo');
 }
 
 function imageAllowed(value: string) {
@@ -29,19 +56,25 @@ export function parseHeroSlides(raw: string | undefined): Slide[] {
   if (!raw || raw.length > 24000) return [];
   try {
     const data: unknown = JSON.parse(raw);
-    if (!Array.isArray(data) || data.length < 2 || data.length > 3) return [];
+    if (!Array.isArray(data) || data.length > 3) return [];
     const slides: Slide[] = [];
     for (const entry of data) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
       const fields = ['image_url', 'title', 'subtitle', 'text', 'cta_label', 'cta_href'] as const;
-      if (!fields.every(field => typeof entry[field] === 'string' && entry[field].length <= 3000)) return [];
-      const slide = Object.fromEntries(fields.map(field => [field, entry[field].trim()])) as unknown as Slide;
+      if (!['image_url', 'title'].every(field => typeof entry[field] === 'string')) return [];
+      if (!fields.filter(field => field !== 'cta_href').every(field => entry[field] === undefined || typeof entry[field] === 'string' && entry[field].length <= 3000)) return [];
+      const slide = Object.fromEntries(fields.map(field => [field, field === 'cta_href' ? safeHeroHref(entry[field]) : (entry[field] || '').trim()])) as unknown as Slide;
       if (!slide.title || slide.title.length > 120 || slide.subtitle.length > 160 || slide.text.length > 600 ||
-          !slide.cta_label || slide.cta_label.length > 80 || !slide.image_url || !imageAllowed(slide.image_url)) return [];
-      const href = slide.cta_href;
-      if (!href || /[\s\\]/.test(href) || !(href.startsWith('/') && !href.startsWith('//') || href.startsWith('https://'))) return [];
-      const url = new URL(href, window.location.origin);
-      if (url.username || url.password) return [];
+          slide.cta_label.length > 80 || !slide.image_url || !imageAllowed(slide.image_url)) return [];
+      slide.cta_href = safeHeroHref(slide.cta_href);
+      if (entry.image_alt !== undefined && (typeof entry.image_alt !== 'string' || entry.image_alt.length > 3000)) return [];
+      if (entry.focus !== undefined && !['left', 'center', 'right'].includes(entry.focus)) return [];
+      if (!validHeroDate(entry.active_from) || !validHeroDate(entry.active_to)) return [];
+      slide.image_alt = entry.image_alt || '';
+      slide.focus = entry.focus || 'center';
+      slide.active_from = entry.active_from;
+      slide.active_to = entry.active_to;
+      if (slide.active_from && slide.active_to && slide.active_from > slide.active_to) return [];
       slides.push(slide);
     }
     return slides;
@@ -53,12 +86,14 @@ function imageSource(src: string) {
   return `${src}${src.includes('?') ? '&' : '?'}width=1400&quality=80&format=webp`;
 }
 
-export default function HeroSlider({ rawSlides, fallbackImage, children }: {
+export default function HeroSlider({ rawSlides, slides: previewSlides, fallbackImage, children }: {
   rawSlides?: string;
+  slides?: Slide[];
   fallbackImage: string | null;
   children: ReactNode;
 }) {
-  const slides = parseHeroSlides(rawSlides);
+  const parsed = parseHeroSlides(previewSlides === undefined ? rawSlides : JSON.stringify(previewSlides));
+  const slides = activeHeroSlides(previewSlides === undefined && parsed.length === 1 ? [] : parsed);
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -69,7 +104,7 @@ export default function HeroSlider({ rawSlides, fallbackImage, children }: {
   const multiple = slides.length > 1;
   const current = active % (slides.length || 1);
 
-  useEffect(() => { setActive(0); }, [rawSlides]);
+  useEffect(() => { setActive(0); }, [rawSlides, previewSlides]);
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
     const preference = () => setReduced(media.matches);
@@ -82,13 +117,13 @@ export default function HeroSlider({ rawSlides, fallbackImage, children }: {
     };
   }, []);
   useEffect(() => {
-    if (!multiple || hovered || focused || touched || hidden || reduced) return;
+    if (previewSlides !== undefined || !multiple || hovered || focused || touched || hidden || reduced) return;
     const timer = window.setInterval(() => setActive(value => (value + 1) % slides.length), 6000);
     return () => window.clearInterval(timer);
-  }, [multiple, slides.length, hovered, focused, touched, hidden, reduced, rawSlides]);
+  }, [multiple, slides.length, hovered, focused, touched, hidden, reduced, rawSlides, previewSlides]);
 
   const change = (step: number) => setActive(value => (value + step + slides.length) % slides.length);
-  const images = multiple ? slides.map(slide => imageSource(slide.image_url)) : fallbackImage ? [fallbackImage] : [];
+  const images = slides.length ? slides.map(slide => imageSource(slide.image_url)) : fallbackImage ? [fallbackImage] : [];
 
   return (
     <div
@@ -116,12 +151,12 @@ export default function HeroSlider({ rawSlides, fallbackImage, children }: {
       onTouchCancel={() => { touchStart.current = null; setTouched(false); }}
     >
       {images.map((src, index) => (
-        <img key={`${src}-${index}`} src={src} alt="" aria-hidden="true"
-          className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-[600ms] ease-[var(--motion-ease)] motion-reduce:transition-none ${index === current ? 'opacity-100' : 'opacity-0'}`}
+        <img key={`${src}-${index}`} src={src} alt={slides[index]?.image_alt || ''} aria-hidden={index !== current || !slides[index]?.image_alt ? true : undefined}
+          className={`absolute inset-0 h-full w-full object-cover ${slides[index]?.focus === 'left' ? 'object-left' : slides[index]?.focus === 'right' ? 'object-right' : 'object-center'} transition-opacity duration-[600ms] ease-[var(--motion-ease)] motion-reduce:transition-none ${index === current ? 'opacity-100' : 'opacity-0'}`}
           fetchPriority={index === 0 ? 'high' : 'low'} loading={index === 0 ? 'eager' : 'lazy'} decoding="async" />
       ))}
       <div className="absolute inset-0" style={{ background: 'linear-gradient(105deg, rgba(253,246,240,0.92) 0%, rgba(253,246,240,0.80) 45%, rgba(253,246,240,0.35) 75%, transparent 100%)' }} />
-      {!multiple ? children : (
+      {!slides.length ? children : (
         <>
           <div className="container relative z-10 py-24 md:py-32 px-4 grid" aria-live={hovered || focused || reduced ? 'polite' : 'off'}>
             {slides.map((slide, index) => (
@@ -131,19 +166,19 @@ export default function HeroSlider({ rawSlides, fallbackImage, children }: {
                   <span className="font-body text-[1rem] sm:text-[1.1rem] md:text-[1.2rem] uppercase tracking-[0.2em] text-espresso mt-2 block">{slide.subtitle}</span>
                 </h1>
                 <p className="font-body text-base md:text-lg text-espresso/80 mt-6 max-w-[500px] leading-relaxed">{slide.text}</p>
-                <div className="flex flex-col sm:flex-row gap-3 mt-8">
+                {safeHeroHref(slide.cta_href) && slide.cta_label && <div className="flex flex-col sm:flex-row gap-3 mt-8">
                   <Button asChild className="h-auto rounded-none bg-espresso text-primary-foreground px-8 py-4 text-[14px] font-semibold tracking-[0.15em] hover:bg-espresso/90 active:scale-95 whitespace-normal">
-                    {slide.cta_href.startsWith('/') ? <Link tabIndex={index === current ? 0 : -1} to={slide.cta_href}>{slide.cta_label}</Link> : <a tabIndex={index === current ? 0 : -1} href={slide.cta_href}>{slide.cta_label}</a>}
+                    <Link tabIndex={index === current ? 0 : -1} to={safeHeroHref(slide.cta_href)}>{slide.cta_label}</Link>
                   </Button>
-                </div>
+                </div>}
               </div>
             ))}
           </div>
-          <div className="absolute bottom-5 inset-x-0 z-20 flex items-center justify-center gap-3">
+          {multiple && <div className="absolute bottom-5 inset-x-0 z-20 flex items-center justify-center gap-3">
             <Button size="icon" variant="outline" className="rounded-full bg-cream text-espresso border-espresso" aria-label="Diapositiva anterior" onClick={() => change(-1)}><ChevronLeft /></Button>
             {slides.map((_, index) => <Button key={index} size="icon" variant="ghost" aria-label={`Ir a la diapositiva ${index + 1}`} aria-pressed={current === index} className="rounded-full" onClick={() => setActive(index)}><span className={`h-2 w-2 rounded-full ${current === index ? 'bg-espresso' : 'bg-dusty-pink'}`} /></Button>)}
             <Button size="icon" variant="outline" className="rounded-full bg-cream text-espresso border-espresso" aria-label="Diapositiva siguiente" onClick={() => change(1)}><ChevronRight /></Button>
-          </div>
+          </div>}
         </>
       )}
     </div>
