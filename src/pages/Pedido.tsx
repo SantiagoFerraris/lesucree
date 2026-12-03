@@ -9,6 +9,7 @@ import { WHATSAPP_NOTIFICATION_NUMBER, WHATSAPP_NUMBER } from '@/lib/constants';
 import { getWhatsAppLink, openWhatsApp } from '@/lib/whatsapp';
 import { useSiteSettings } from '@/hooks/useSiteSettings';
 import ProductImage from '@/components/ProductImage';
+import NextPickupDates from '@/components/NextPickupDates';
 import SectionDivider from '@/components/SectionDivider';
 import SEOHead from '@/components/SEOHead';
 import HoneypotField from '@/components/HoneypotField';
@@ -358,7 +359,9 @@ export default function Pedido() {
                                               
                                                             <div>
                                                                             <label htmlFor="pedido-date" className="text-xs font-semibold text-warm-gray uppercase tracking-wider">Fecha de retiro *</label>
+                                                                            <NextPickupDates minDate={getMinDate()} value={form.date} onSelect={date => setForm(p => ({ ...p, date }))}>
                                                                             <input id="pedido-date" type="date" min={getMinDate()} value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} onBlur={() => handleBlur('date')} className={getInputClass('date')} />
+                                                                            </NextPickupDates>
                                                               {touched.date && errors.date && <p className="text-xs text-red-500 mt-1">{errors.date}</p>}
                                                               {!errors.date && dateNotice && <p className="text-xs text-red-500 mt-1">{dateNotice}</p>}
                                                             </div>
