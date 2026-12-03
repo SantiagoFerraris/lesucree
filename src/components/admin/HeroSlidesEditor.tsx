@@ -52,6 +52,7 @@ export default function HeroSlidesEditor({ settings, heroImageUrl }: { settings?
   const [scale, setScale] = useState(0.3);
   const [loadWarning, setLoadWarning] = useState(false);
   const previewHost = useRef<HTMLDivElement>(null);
+  const uploadInputs = useRef<(HTMLInputElement | null)[]>([]);
   const candidates = useRef(new Set<string>());
   const source = settings?.hero_slides || '[]';
   const dirty = JSON.stringify(draft) !== saved;
@@ -174,11 +175,12 @@ export default function HeroSlidesEditor({ settings, heroImageUrl }: { settings?
               <Button size="icon" variant="ghost" title="Bajar slide" aria-label={`Bajar slide ${index + 1}`} onClick={() => move(index, 1)} disabled={busy || index === draft.length - 1}><ArrowDown /></Button>
               <Button size="sm" variant="ghost" onClick={() => setDeleteIndex(index)} disabled={busy}><Trash2 />Eliminar</Button>
             </div>
-            <label className="block space-y-2 text-xs font-semibold text-warm-gray">Imagen
+            <div className="block space-y-2 text-xs font-semibold text-warm-gray"><span>Imagen</span>
               <span className="flex items-center gap-2">{uploading === index ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Upload className="h-4 w-4" />}JPG, PNG o WebP · Hasta 5 MB</span>
-              <input className="block w-full min-w-0 text-xs" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => { void upload(index, event.target.files?.[0]); event.target.value = ''; }} />
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => uploadInputs.current[index]?.click()}>{uploading === index ? 'Subiendo...' : 'Subir imagen'}</Button>
+              <input ref={element => { uploadInputs.current[index] = element; }} aria-label={`Imagen del slide ${index + 1}`} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => { void upload(index, event.target.files?.[0]); event.target.value = ''; }} />
               {errors[index].image_url && <span className="block text-destructive" role="alert">{errors[index].image_url}</span>}
-            </label>
+            </div>
             {field(slide, index, 'title', 'Título', 60)}
             {field(slide, index, 'subtitle', 'Subtítulo', 80)}
             {field(slide, index, 'text', 'Texto', 200)}
