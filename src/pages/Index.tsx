@@ -50,6 +50,7 @@ function HeroSection() {
 
   return (
     <section
+      data-motion-hero
       className="relative min-h-[70vh] flex items-center"
       style={{
         backgroundImage: bgImage ? `url(${bgImage})` : 'none',
@@ -106,9 +107,9 @@ function TrustBadges() {
     { icon: Heart, text: settings?.trust_badge_3 || "100% artesanal, hecho a mano" },
   ];
   return (
-    <section ref={reveal.ref} className="py-5 md:py-6 px-4 bg-white/60 backdrop-blur-sm border-y border-blush/40">
+    <section ref={reveal.ref} data-motion-section className="py-5 md:py-6 px-4 bg-white/60 backdrop-blur-sm border-y border-blush/40">
       <div
-        className={`container flex flex-col md:flex-row items-center justify-center gap-4 md:gap-0 ${reveal.isVisible ? "animate-fade-in-up" : "opacity-0"}`}
+        className={`container motion-stagger flex flex-col md:flex-row items-center justify-center gap-4 md:gap-0 ${reveal.isVisible ? "reveal is-revealed" : "reveal"}`}
       >
         {badges.map((b, i) => (
           <div key={i} className="flex items-center gap-3 text-espresso/70 md:px-8">
@@ -167,7 +168,7 @@ function FeaturedSection() {
   const getVariants = (productId: string) => allVariants?.filter((v) => v.product_id === productId) || [];
 
   return (
-    <section ref={reveal.ref} className="py-12 sm:py-16 md:py-24 px-3 sm:px-4">
+    <section ref={reveal.ref} data-motion-section className="py-12 sm:py-16 md:py-24 px-3 sm:px-4">
       <div className="container">
         <span className={`block text-xs uppercase tracking-[0.12em] font-semibold text-gold-accent text-center ${reveal.isVisible ? "animate-fade-in-up" : "opacity-0"}`}>
           Los más pedidos
@@ -182,7 +183,7 @@ function FeaturedSection() {
         </p>
         <SectionDivider />
         {isLoading && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mt-8 sm:mt-12">
+          <div className="motion-stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mt-8 sm:mt-12">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="card-product animate-pulse">
                 <div className="aspect-[4/3] bg-blush" />
@@ -262,7 +263,7 @@ function FeaturedSection() {
 function AboutPreview() {
   const reveal = useScrollReveal();
   return (
-    <section ref={reveal.ref} className="py-12 sm:py-16 md:py-24 px-3 sm:px-4 bg-blush/30">
+    <section ref={reveal.ref} data-motion-section className="py-12 sm:py-16 md:py-24 px-3 sm:px-4 bg-blush/30">
       <div className="container">
         <div
           className={`grid grid-cols-1 md:grid-cols-2 gap-12 items-center ${reveal.isVisible ? "animate-fade-in-up" : "opacity-0"}`}
@@ -322,7 +323,7 @@ function InstagramSection() {
   });
 
   return (
-    <section ref={reveal.ref} className="py-12 sm:py-16 md:py-24 px-3 sm:px-4">
+    <section ref={reveal.ref} data-motion-section className="py-12 sm:py-16 md:py-24 px-3 sm:px-4">
       <div className="container">
         <h2
           className={`font-script text-[32px] sm:text-[40px] md:text-[52px] text-espresso text-center ${reveal.isVisible ? "animate-fade-in-up" : "opacity-0"}`}
@@ -367,7 +368,7 @@ function InstagramSection() {
 function WhatsAppCTA() {
   const reveal = useScrollReveal();
   return (
-    <section ref={reveal.ref} className="py-16 md:py-20 px-4 bg-blush">
+    <section ref={reveal.ref} data-motion-section className="py-16 md:py-20 px-4 bg-blush">
       <div className={`container text-center ${reveal.isVisible ? "animate-fade-in-up" : "opacity-0"}`}>
         <h2 className="font-script text-[32px] sm:text-[40px] md:text-[52px] text-espresso">¿Querés hacer un pedido o tenés alguna consulta?</h2>
         <p className="font-body text-base text-espresso/70 mt-3 max-w-lg mx-auto">

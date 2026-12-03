@@ -279,7 +279,7 @@ export default function Catalogo() {
           )}
 
           <div ref={gridRef}>
-            <div ref={reveal.ref} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mt-8 sm:mt-12">
+            <div ref={reveal.ref} data-motion-section className="motion-stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 mt-8 sm:mt-12">
               {isLoading && Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="card-product animate-pulse">
                   <div className="aspect-[4/3] bg-blush" />

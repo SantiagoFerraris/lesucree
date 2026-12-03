@@ -36,6 +36,12 @@
 
     --radius: 0.5rem;
 
+    --motion-fast: 300ms;
+    --motion-reveal: 600ms;
+    --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --motion-step: 60ms;
+    --motion-stagger-cap: 360ms;
+
     --cream: 30 100% 97%;
     --blush: 24 47% 91%;
     --rose: 14 38% 81%;
@@ -87,8 +93,24 @@
   .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 
   .nav-link {
-    @apply text-sm uppercase tracking-[0.08em] font-semibold transition-colors duration-300;
+    @apply text-sm uppercase tracking-[0.08em] font-semibold;
     color: hsl(var(--espresso));
+    position: relative;
+  }
+  .nav-link::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform var(--motion-fast) var(--motion-ease);
+    pointer-events: none;
+  }
+  .nav-link:not(.nav-link-active):is(:hover, :focus-visible)::after {
+    transform: scaleX(1);
   }
   .nav-link:hover {
     color: hsl(var(--dusty-pink));
@@ -111,7 +133,7 @@
     border-radius: 16px;
     overflow: hidden;
     box-shadow: 0 2px 12px rgba(62, 39, 35, 0.06);
-    transition: all 0.3s ease;
+    transition: transform var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease);
   }
   .card-product:hover {
     box-shadow: 0 8px 30px rgba(62, 39, 35, 0.14);
@@ -124,17 +146,15 @@
   from {
     opacity: 0;
     transform: translateY(20px);
-    filter: blur(4px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp var(--motion-reveal) var(--motion-ease) forwards;
   opacity: 0;
 }
 
@@ -144,7 +164,86 @@
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.4s ease forwards;
+  animation: fadeIn var(--motion-fast) var(--motion-ease) forwards;
+}
+
+/* Shared, one-shot motion; dimensions remain in the normal layout. */
+.reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: transform var(--motion-reveal) var(--motion-ease), opacity var(--motion-reveal) var(--motion-ease);
+}
+.reveal.is-revealed,
+.reveal[data-revealed="true"] {
+  opacity: 1;
+  transform: none;
+}
+.motion-stagger > :not(.animate-pulse) {
+  --i: 6;
+  opacity: 0;
+}
+.motion-stagger > :nth-child(1) { --i: 0; }
+.motion-stagger > :nth-child(2) { --i: 1; }
+.motion-stagger > :nth-child(3) { --i: 2; }
+.motion-stagger > :nth-child(4) { --i: 3; }
+.motion-stagger > :nth-child(5) { --i: 4; }
+.motion-stagger > :nth-child(6) { --i: 5; }
+.motion-stagger[data-revealed="true"] > :not(.animate-pulse),
+[data-motion-section][data-revealed="true"] .motion-stagger > :not(.animate-pulse) {
+  animation: fadeInUp var(--motion-reveal) var(--motion-ease) both;
+  animation-delay: min(calc(var(--i, 0) * var(--motion-step)), var(--motion-stagger-cap));
+}
+/* The grid wrapper owns the entrance, not the nested ProductCard. */
+.motion-stagger > * .card-product.animate-fade-in-up {
+  animation: none;
+  opacity: 1;
+}
+[data-motion-section] .section-divider {
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--motion-reveal) var(--motion-ease);
+}
+[data-motion-section][data-revealed="true"] .section-divider {
+  transform: scaleX(1);
+}
+button,
+a[class*="active:scale-95"] {
+  transition-property: transform, opacity;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--motion-ease);
+}
+button:focus-visible,
+a[class*="active:scale-95"]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+[data-motion-hero] {
+  will-change: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .animate-fade-in-up,
+  .animate-fade-in,
+  .motion-stagger > *,
+  [data-motion-section] .opacity-0,
+  [data-motion-section] [class*="animate-"],
+  [data-motion-section] .section-divider,
+  .nav-link::after,
+  .card-product,
+  button,
+  a[class*="active:scale-95"] {
+    animation: none !important;
+    transition: none !important;
+  }
+  .reveal,
+  .animate-fade-in-up,
+  .animate-fade-in,
+  .motion-stagger > *,
+  [data-motion-section] .opacity-0,
+  [data-motion-section] .section-divider {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /* WhatsApp pulse animation */
