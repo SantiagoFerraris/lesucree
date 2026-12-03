@@ -5,6 +5,7 @@ import { Instagram, Clock, Truck, Heart } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import ProductCard from "@/components/ProductCard";
 import SectionDivider from "@/components/SectionDivider";
+import MarqueeBand from "@/components/MarqueeBand";
 import SEOHead from "@/components/SEOHead";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { useCategories } from "@/hooks/useCategories";
@@ -405,6 +406,7 @@ export default function Index() {
       <HeroSection />
       <TrustBadges />
       <FeaturedSection />
+      <MarqueeBand />
       <AboutPreview />
       <InstagramSection />
       <WhatsAppCTA />

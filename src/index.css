@@ -191,6 +191,18 @@
   50% { transform: scale(1.2); }
 }
 
+.marquee-track { animation: marqueeLoop 40s linear infinite; }
+.marquee-copy { min-width: 100vw; justify-content: space-around; }
+.marquee-band:hover .marquee-track { animation-play-state: paused; }
+@keyframes marqueeLoop {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track { animation: none; display: none; }
+  .marquee-static { display: flex; }
+}
+
 /* Scroll reveal animation */
 @keyframes fadeInUp {
   from {
