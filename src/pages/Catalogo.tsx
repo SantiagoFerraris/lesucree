@@ -291,7 +291,20 @@ export default function Catalogo() {
                 </div>
               ))}
               {paginatedProducts?.map((p, i) => (
-                <div key={p.id} onClick={() => openProduct(p)} className="cursor-pointer">
+                <div
+                  key={p.id}
+                  onClick={() => openProduct(p)}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`Ver detalle de ${p.name}`}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      if (e.key === ' ') e.preventDefault();
+                      openProduct(p);
+                    }
+                  }}
+                  className="cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-dusty-pink focus-visible:ring-offset-2 focus-visible:outline-none"
+                >
                   <ProductCard product={p} priority={i < 4} index={reveal.isVisible ? i : -1} variants={getVariants(p.id)} categories={dbCategories} activePromotions={promosMap} />
                 </div>
               ))}

@@ -1,14 +1,11 @@
-import { memo, useState } from 'react';
-import { ShoppingBag, Check } from 'lucide-react';
-import { toast } from 'sonner';
+import { memo } from 'react';
+import { Eye } from 'lucide-react';
 import { formatPrice } from '@/lib/formatPrice';
-import { useCategories, buildCategoryLabels, type Category } from '@/hooks/useCategories';
+import type { Category } from '@/hooks/useCategories';
 import { useActivePromotions, applyBestPromotion, type ActivePromotion } from '@/hooks/useActivePromotions';
 import ProductImage from '@/components/ProductImage';
-import { useCart } from '@/contexts/CartContext';
 import { getProductStatusBehavior } from '@/lib/productStatus';
 import type { Tables } from '@/integrations/supabase/types';
-import { Button } from '@/components/ui/button';
 
 interface Props {
   product: Tables<'products'>;
@@ -21,28 +18,16 @@ interface Props {
 }
 
 function ProductCardImpl({ product, index = 0, variants, compact = false, categories: categoriesProp, activePromotions: activePromotionsProp, priority = false }: Props) {
-  const { addToCart, setIsOpen } = useCart();
-  const [added, setAdded] = useState(false);
-  const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
-  const { data: categoriesFromHook } = useCategories();
   const promosMapFromHook = useActivePromotions();
-  const categories = categoriesProp ?? categoriesFromHook;
   const promosMap = activePromotionsProp ?? promosMapFromHook;
-  const categoryLabels = buildCategoryLabels(categories);
   const productPromos = promosMap.get(product.id);
   const isCustomizable = (product as any).is_customizable === true || (product as any).isCustomizable === true;
   const statusBehavior = getProductStatusBehavior(product as any, isCustomizable);
 
   const hasVariants = variants && variants.length > 0;
-  const selectedVariant = hasVariants ? variants[selectedVariantIndex] : undefined;
+  const selectedVariant = hasVariants ? variants[0] : undefined;
   const basePrice = selectedVariant?.price ?? product.price;
   const { final: displayPrice, hasDiscount, promo } = applyBestPromotion(basePrice, productPromos);
-
-  // For "Desde $X" display when variants exist (use min discounted price)
-  const minVariantPrice = hasVariants
-    ? Math.min(...variants.map(v => applyBestPromotion(v.price, productPromos).final))
-    : null;
-  const minVariantOriginal = hasVariants ? Math.min(...variants.map(v => v.price)) : null;
 
   // Badge label: "-X%" for percentage, "OFERTA" otherwise.
   // Visibility now controlled per-promotion via promotion.show_discount_badge (default true).
@@ -58,25 +43,6 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
     }
     return 'OFERTA';
   })();
-
-  const handleAdd = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    addToCart({
-      productId: product.id,
-      productName: product.name,
-      variantId: selectedVariant?.id,
-      variantLabel: selectedVariant?.label,
-      price: displayPrice,
-      imageUrl: product.image_url || undefined,
-      isCustomizable,
-    });
-    setAdded(true);
-    toast.success(`${product.name} agregado al pedido`);
-    setTimeout(() => {
-      setAdded(false);
-      setIsOpen(true);
-    }, 600);
-  };
 
   const animationDelay = `${Math.min(index, 6) * 0.05}s`;
 
@@ -110,98 +76,44 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
             {statusBehavior.publicBadge}
           </span>
         )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!statusBehavior.canAddToCart}
-          onClick={hasVariants || isCustomizable ? undefined : handleAdd}
-          aria-label={`Agregar ${product.name}`}
-          className="card-product-quick-add absolute bottom-3 right-3 rounded-full border-espresso bg-cream text-espresso hover:bg-espresso hover:text-cream active:scale-95"
-        >
-          {added ? <><Check size={14} /> ¡Agregado!</> : <><ShoppingBag size={14} /> Agregar</>}
-        </Button>
+        <span className="card-product-detail absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-cream text-espresso px-2.5 py-1 text-[11px] font-semibold border border-dusty-pink/30">
+          <Eye size={14} aria-hidden="true" /> Ver detalle
+        </span>
       </div>
       <div className="p-6 flex flex-col flex-1">
-        <span className="text-xs uppercase tracking-[0.08em] font-semibold text-warm-gray">
-          {categoryLabels[product.category] || product.category}
-        </span>
         <h3 className="font-display text-lg font-bold text-espresso mt-1">{product.name}</h3>
         {(() => {
           const raw = (product as any).urgency_message as string | null | undefined;
           const msg = raw?.trim();
           if (!msg) return null;
-          const text = compact && msg.length > 60 ? msg.slice(0, 60) + '…' : msg;
           return (
-            <span className="inline-flex items-center self-start mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-[0.05em] uppercase bg-dusty-pink/15 text-dusty-pink border border-dusty-pink/30">
-              {text}
+            <span className="inline-flex items-center self-start gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blush/60 text-rose border border-blush max-w-full min-w-0">
+              <span className="w-[5px] h-[5px] rounded-full bg-gold-accent shrink-0" aria-hidden="true" />
+              <span className="truncate">{msg}</span>
             </span>
           );
         })()}
-        {product.description && (
-          <p className="text-sm text-warm-gray mt-1 line-clamp-2">{product.description}</p>
-        )}
-
-        {/* Price display — hide "Desde" in compact mode (Nuestros Favoritos), when status hides price, and for customizable products */}
-        {!compact && !isCustomizable && statusBehavior.showPrice && minVariantPrice !== null && (
-          <p className="font-body text-base font-semibold text-espresso mt-2 flex items-baseline gap-2 flex-wrap">
-            <span className={minVariantOriginal !== null && minVariantPrice < minVariantOriginal ? 'font-bold text-dusty-pink' : ''}>
-              Desde {formatPrice(minVariantPrice)}
-            </span>
-            {minVariantOriginal !== null && minVariantPrice < minVariantOriginal && (
-              <span className="text-sm text-warm-gray/80 line-through font-medium">{formatPrice(minVariantOriginal)}</span>
-            )}
-          </p>
-        )}
-
-        {!compact && hasVariants && (
-          <div className="mt-3">
-            <span className="text-xs font-semibold text-warm-gray uppercase tracking-wider">Tamaño</span>
-            <div className="flex flex-wrap gap-1.5 mt-1.5">
-              {variants.map((v, i) => (
-                <button
-                  key={v.id}
-                  onClick={(e) => { e.stopPropagation(); setSelectedVariantIndex(i); }}
-                  className={`text-xs px-2.5 py-1 rounded-full font-semibold border-[1.5px] transition-all duration-300 ${
-                    selectedVariantIndex === i
-                      ? 'bg-espresso text-white border-espresso'
-                      : 'border-espresso text-espresso hover:bg-espresso hover:text-white'
-                  }`}
-                >
-                  {v.label} — {formatPrice(v.price)}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {!compact && (
-          <div className="flex items-center justify-between mt-auto pt-4">
-            <span className="font-body text-lg font-semibold text-espresso flex items-baseline gap-2">
-              {isCustomizable ? null : statusBehavior.showPrice ? (
-                <>
-                  <span key={displayPrice} className={`card-product-price ${hasDiscount ? 'font-bold text-dusty-pink' : ''}`}>{formatPrice(displayPrice)}</span>
-                  {hasDiscount && (
-                    <span className="text-sm text-warm-gray/80 line-through font-medium">{formatPrice(basePrice)}</span>
-                  )}
-                </>
-              ) : (
-                <span className="text-sm text-warm-gray font-medium">Precio a confirmar</span>
-              )}
-            </span>
-            <button
-              onClick={handleAdd}
-              disabled={!statusBehavior.canAddToCart}
-              className={`flex items-center gap-1.5 text-xs uppercase tracking-[0.08em] font-semibold px-5 py-2.5 rounded-full border-[1.5px] transition-all duration-300 active:scale-95 ${
-                !statusBehavior.canAddToCart
-                  ? 'border-warm-gray/40 text-warm-gray/60 cursor-not-allowed'
-                  : added
-                    ? 'bg-sage text-white border-sage'
-                    : 'border-espresso text-espresso hover:bg-espresso hover:text-white'
-              }`}
-            >
-              {added ? <><Check size={14} /> ¡Agregado!</> : <><ShoppingBag size={14} /> {isCustomizable ? 'Personalizar' : 'Agregar'}</>}
-            </button>
+        {!compact && !isCustomizable && (
+          <div className="mt-3 space-y-2">
+            {statusBehavior.showPrice ? (
+              hasVariants ? variants.map(v => {
+                const { final, hasDiscount: variantDiscount } = applyBestPromotion(v.price, productPromos);
+                return (
+                  <div key={v.id} className="flex items-baseline justify-between gap-3 text-sm text-espresso">
+                    <span className="min-w-0">{v.label}</span>
+                    <span className="flex items-baseline justify-end gap-2 flex-wrap shrink-0 font-semibold">
+                      {variantDiscount && <span className="text-xs text-warm-gray line-through font-medium whitespace-nowrap">{formatPrice(v.price)}</span>}
+                      <span className={`whitespace-nowrap ${variantDiscount ? 'font-bold text-dusty-pink' : ''}`}>{formatPrice(final)}</span>
+                    </span>
+                  </div>
+                );
+              }) : (
+                <div className="flex items-baseline justify-end gap-2 flex-wrap font-body text-lg font-semibold text-espresso">
+                  {hasDiscount && <span className="text-sm text-warm-gray line-through font-medium whitespace-nowrap">{formatPrice(basePrice)}</span>}
+                  <span className={`whitespace-nowrap ${hasDiscount ? 'font-bold text-dusty-pink' : ''}`}>{formatPrice(displayPrice)}</span>
+                </div>
+              )
+            ) : <span className="text-sm text-warm-gray font-medium">Precio a confirmar</span>}
           </div>
         )}
       </div>
