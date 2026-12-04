@@ -1,7 +1,7 @@
 import { memo } from 'react';
-import { Eye } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { formatPrice } from '@/lib/formatPrice';
-import type { Category } from '@/hooks/useCategories';
+import { useCategories, buildCategoryLabels, type Category } from '@/hooks/useCategories';
 import { useActivePromotions, applyBestPromotion, type ActivePromotion } from '@/hooks/useActivePromotions';
 import ProductImage from '@/components/ProductImage';
 import { getProductStatusBehavior } from '@/lib/productStatus';
@@ -18,6 +18,8 @@ interface Props {
 }
 
 function ProductCardImpl({ product, index = 0, variants, compact = false, categories: categoriesProp, activePromotions: activePromotionsProp, priority = false }: Props) {
+  const { data: categoriesFromHook } = useCategories();
+  const categoryLabels = buildCategoryLabels(categoriesProp ?? categoriesFromHook);
   const promosMapFromHook = useActivePromotions();
   const promosMap = activePromotionsProp ?? promosMapFromHook;
   const productPromos = promosMap.get(product.id);
@@ -25,8 +27,8 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
   const statusBehavior = getProductStatusBehavior(product as any, isCustomizable);
 
   const hasVariants = variants && variants.length > 0;
-  const selectedVariant = hasVariants ? variants[0] : undefined;
-  const basePrice = selectedVariant?.price ?? product.price;
+  const cheapestVariant = hasVariants ? variants.reduce((min, v) => (v.price < min.price ? v : min), variants[0]) : undefined;
+  const basePrice = cheapestVariant?.price ?? product.price;
   const { final: displayPrice, hasDiscount, promo } = applyBestPromotion(basePrice, productPromos);
 
   // Badge label: "-X%" for percentage, "OFERTA" otherwise.
@@ -48,7 +50,7 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
 
   return (
     <div
-      className="card-product h-full flex flex-col animate-fade-in-up"
+      className="card-product group h-full flex flex-col animate-fade-in-up"
       style={{ animationDelay }}
     >
       <div className="aspect-[4/3] overflow-hidden relative">
@@ -76,11 +78,11 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
             {statusBehavior.publicBadge}
           </span>
         )}
-        <span className="card-product-detail absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-cream text-espresso px-2.5 py-1 text-[11px] font-semibold border border-dusty-pink/30">
-          <Eye size={14} aria-hidden="true" /> Ver detalle
-        </span>
       </div>
       <div className="p-6 flex flex-col flex-1">
+        <span className="text-xs uppercase tracking-wide font-semibold text-warm-gray">
+          {categoryLabels[product.category] || product.category}
+        </span>
         <h3 className="font-display text-lg font-bold text-espresso mt-1">{product.name}</h3>
         {(() => {
           const raw = (product as any).urgency_message as string | null | undefined;
@@ -93,29 +95,26 @@ function ProductCardImpl({ product, index = 0, variants, compact = false, catego
             </span>
           );
         })()}
-        {!compact && !isCustomizable && (
-          <div className="mt-3 space-y-2">
-            {statusBehavior.showPrice ? (
-              hasVariants ? variants.map(v => {
-                const { final, hasDiscount: variantDiscount } = applyBestPromotion(v.price, productPromos);
-                return (
-                  <div key={v.id} className="flex items-baseline justify-between gap-3 text-sm text-espresso">
-                    <span className="min-w-0">{v.label}</span>
-                    <span className="flex items-baseline justify-end gap-2 flex-wrap shrink-0 font-semibold">
-                      {variantDiscount && <span className="text-xs text-warm-gray line-through font-medium whitespace-nowrap">{formatPrice(v.price)}</span>}
-                      <span className={`whitespace-nowrap ${variantDiscount ? 'font-bold text-dusty-pink' : ''}`}>{formatPrice(final)}</span>
-                    </span>
-                  </div>
-                );
-              }) : (
-                <div className="flex items-baseline justify-end gap-2 flex-wrap font-body text-lg font-semibold text-espresso">
-                  {hasDiscount && <span className="text-sm text-warm-gray line-through font-medium whitespace-nowrap">{formatPrice(basePrice)}</span>}
-                  <span className={`whitespace-nowrap ${hasDiscount ? 'font-bold text-dusty-pink' : ''}`}>{formatPrice(displayPrice)}</span>
-                </div>
-              )
+        {product.description && (
+          <p className="text-sm text-warm-gray mt-1 line-clamp-2">{product.description}</p>
+        )}
+        <div className="mt-auto pt-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            {compact || isCustomizable ? null : statusBehavior.showPrice ? (
+              <span className="flex items-baseline gap-2 flex-wrap font-body text-espresso">
+                {hasVariants && <span className="text-sm text-warm-gray">Desde</span>}
+                {hasDiscount && <span className="text-sm text-warm-gray line-through font-medium whitespace-nowrap">{formatPrice(basePrice)}</span>}
+                <span className={`text-lg font-semibold whitespace-nowrap ${hasDiscount ? 'font-bold text-dusty-pink' : ''}`}>{formatPrice(displayPrice)}</span>
+              </span>
             ) : <span className="text-sm text-warm-gray font-medium">Precio a confirmar</span>}
           </div>
-        )}
+          <span
+            aria-hidden="true"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-espresso text-espresso uppercase tracking-[0.08em] text-xs font-semibold px-4 py-2 transition-colors duration-300 group-hover:bg-espresso group-hover:text-cream group-focus-within:bg-espresso group-focus-within:text-cream"
+          >
+            Ver más <ArrowRight size={14} />
+          </span>
+        </div>
       </div>
     </div>
   );

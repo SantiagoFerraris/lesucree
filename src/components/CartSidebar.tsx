@@ -124,12 +124,13 @@ export default function CartSidebar() {
             >
               Confirmar Pedido
             </Link>
-            <button
+            <Link
+              to="/catalogo"
               onClick={() => setIsOpen(false)}
-              className="w-full rounded-full border border-dusty-pink text-dusty-pink px-6 py-3 text-sm font-semibold uppercase tracking-[0.08em] hover:bg-dusty-pink hover:text-white transition-all active:scale-95"
+              className="block w-full text-center rounded-full border border-dusty-pink text-dusty-pink px-6 py-3 text-sm font-semibold uppercase tracking-[0.08em] hover:bg-dusty-pink hover:text-white transition-all active:scale-95"
             >
               Seguir Comprando
-            </button>
+            </Link>
           </div>
         )}
       </div>

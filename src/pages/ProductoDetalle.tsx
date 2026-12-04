@@ -2,12 +2,10 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
-import { ArrowLeft, Check, Copy, Minus, Plus, ShoppingBag } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowLeft, Check, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
 import ProductImage from '@/components/ProductImage';
-import ProductDetailModal from '@/components/ProductDetailModal';
 import SEOHead, { BASE_URL } from '@/components/SEOHead';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/contexts/CartContext';
@@ -24,7 +22,6 @@ function ProductDetail({ product, variants, slug }: { product: Tables<'products'
   const [selectedVariant, setSelectedVariant] = useState<Variant | null>(variants[0] ?? null);
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
-  const [showModal, setShowModal] = useState(false);
   const { addToCart, setIsOpen } = useCart();
   const promosMap = useActivePromotions();
   const productPromos = promosMap.get(product.id);
@@ -59,14 +56,6 @@ function ProductDetail({ product, variants, slug }: { product: Tables<'products'
     setAdded(true);
     setTimeout(() => { setAdded(false); setIsOpen(true); }, 800);
   };
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success('¡Enlace copiado!');
-    } catch {
-      toast.error('No pude copiar el enlace. Copialo desde la barra de direcciones.');
-    }
-  };
 
   return (
     <section className="pt-[72px]">
@@ -80,10 +69,6 @@ function ProductDetail({ product, variants, slug }: { product: Tables<'products'
           <Button asChild variant="ghost" className="text-warm-gray">
             <Link to="/catalogo"><ArrowLeft /> Catálogo</Link>
           </Button>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" onClick={() => setShowModal(true)} className="text-warm-gray">Vista rápida</Button>
-            <Button variant="outline" onClick={copyLink} className="border-warm-gray/30 text-espresso"><Copy /> Copiar enlace</Button>
-          </div>
         </div>
         <div className="grid items-start gap-6 md:grid-cols-2 md:gap-10">
           <ProductImage src={product.image_url} alt={product.name} className="w-full aspect-[16/10] sm:aspect-[4/3] object-cover" />
@@ -137,7 +122,6 @@ function ProductDetail({ product, variants, slug }: { product: Tables<'products'
           </div>
         </div>
       </div>
-      {showModal && <ProductDetailModal product={product} variants={variants} onClose={() => setShowModal(false)} />}
     </section>
   );
 }

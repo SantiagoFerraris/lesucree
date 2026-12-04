@@ -142,31 +142,20 @@
   .card-product .card-product-image {
     transition: transform var(--motion-reveal) var(--motion-ease);
   }
-  .card-product .card-product-detail {
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--motion-ease);
-  }
   @media (hover: hover) {
     .card-product:is(:hover, :focus-within) .card-product-image,
-    [role="link"]:focus-visible .card-product-image { transform: scale(1.05); }
-    .card-product:is(:hover, :focus-within) .card-product-detail,
-    [role="link"]:focus-visible .card-product-detail { opacity: 1; }
+    [role="link"]:is(:hover, :focus-visible) .card-product-image { transform: scale(1.05); }
   }
   @media (hover: none) {
-    .card-product .card-product-image { transform: none; }
-    .card-product .card-product-detail { opacity: 0; }
+    .card-product .card-product-image { transform: none !important; }
   }
   @media (prefers-reduced-motion: reduce) {
     .card-product,
     .card-product .card-product-image,
-    .card-product .card-product-detail {
+    .card-product .group-hover\:bg-espresso {
       animation: none !important;
       transition: none !important;
       transform: none !important;
-    }
-    .card-product .card-product-detail {
-      opacity: 0 !important;
     }
   }
 }
