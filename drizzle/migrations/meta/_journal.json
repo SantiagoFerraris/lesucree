@@ -22,6 +22,13 @@
       "when": 1796255559861,
       "tag": "0002_customer_profiles_and_aliases",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796420579706,
+      "tag": "0003_require_strong_personal_coupon_codes",
+      "breakpoints": true
     }
   ]
 }

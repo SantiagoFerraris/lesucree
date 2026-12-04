@@ -70,19 +70,21 @@ function suggestCode(name: string) {
     .toUpperCase()
     .replace(/[^A-Z]/g, '')
     .slice(0, 6) || 'ZUM';
-  return `ZUMBITA-${slug}`;
+  return `ZUMBITA-${slug}-${randomSuffix()}`;
 }
 
-function randomSuffix(len = 4) {
+// Personal coupon codes act as a private secret: use crypto randomness and 10 chars (server enforces it).
+function randomSuffix(len = 10) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(len));
   let out = '';
-  for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < len; i++) out += chars[bytes[i] % chars.length];
   return out;
 }
 
 function appendRandomToCode(current: string) {
   const base = (current || '').trim().toUpperCase().replace(/-+$/, '');
-  const suffix = randomSuffix(4);
+  const suffix = randomSuffix();
   if (!base) return `PROMO-${suffix}`;
   return `${base}-${suffix}`;
 }
@@ -254,6 +256,7 @@ export default function SolicitudesZumbita() {
     mutationFn: async ({ req, form }: { req: ZumbitaRequest; form: CouponForm }) => {
       const code = form.code.trim().toUpperCase();
       if (!code) throw new Error('Ingresá un código de cupón');
+      if (!/-[A-HJ-NP-Z2-9]{10,}$/.test(code)) throw new Error('El código personal debe terminar con 10 caracteres aleatorios. Usá el botón de generar.');
       const value = parseFloat(form.discount_value);
       if (!Number.isFinite(value) || value <= 0) throw new Error('Valor de descuento inválido');
       if (form.discount_type === 'percentage' && value > 100) throw new Error('El porcentaje no puede superar 100');
